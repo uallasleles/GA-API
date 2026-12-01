@@ -151,6 +151,40 @@ def gerar_do_fortes(
     )
 
 
+@router.post("/Fortes/Ferias", summary="Gera o layout 202 (férias) a partir do relatório 'Férias Previstas' do Fortes (nada é enviado)")
+def gerar_ferias_do_fortes(
+    current_user: Annotated[User, Security(get_current_user, scopes=[SCOPE])],
+    ferias: List[UploadFile] = File(..., description="Relatório 'Férias Previstas' (.xlsx), um por empresa."),
+    colaboradores: UploadFile = File(..., description="Layout 101 gerado na mesma data (de lá vêm código, nome, setor e função)."),
+    incluir_em_andamento: bool = Query(True, description="false deixa de fora os períodos aquisitivos que ainda não terminaram."),
+    relatorio: bool = Query(False, description="true devolve só o resumo e as pendências (empresa/código), sem o arquivo."),
+):
+    """
+    Monta o CSV do layout 202 (UTF-8, `;`). `QTDE_DIAS` é o saldo a gozar ("Restam"); períodos sem saldo
+    não entram. Nada é gravado nem enviado à Sólides.
+    """
+    try:
+        conteudo, resumo = fortes.montar_ferias(
+            [(os.path.basename(f.filename or ""), _ler_arquivo(f)) for f in ferias],
+            _ler_arquivo(colaboradores),
+            incluir_em_andamento,
+        )
+    except fortes.ErroFortes as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
+    logger.info("RHGestor Fortes Ferias usuario=%s linhas=%s", current_user.username, resumo["linhas"])
+    if relatorio:
+        return resumo
+    return Response(
+        content=conteudo,
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="ferias_fortes_{date.today():%Y%m%d}.csv"',
+            "Cache-Control": "no-store",
+            "X-Linhas": str(resumo["linhas"]),
+        },
+    )
+
+
 @router.post("/Importar/{layout}", summary="Envia um CSV à API da Sólides (RHGestor)")
 def importar_csv(
     current_user: Annotated[User, Security(get_current_user, scopes=[SCOPE])],

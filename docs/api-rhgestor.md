@@ -90,3 +90,18 @@ No acesso pelo navegador (RDWeb), salve o `.xlsx` em Documentos no servidor e co
 * A validação aponta `TAMANHO` em `ESCALA_COLABORADOR`, `CARTEIRA_HABILITACAO` e nomes de departamento,
   como na carga já aceita pela Sólides.
 * Os dados das empresas estão em `classes/rhgestor_fortes.py`; empresa nova exige incluir o código.
+
+## Gerar o layout 202 (férias) a partir do Fortes AC
+
+`POST /RHGestor/Fortes/Ferias` (escopo `rhgestor:importar`). Não grava no banco nem envia à Sólides.
+
+* **Exportar:** Relatórios > Férias > **Previsão** (Referência = data do envio, Nº de meses limite = 11,
+  "Não" na pergunta do período concessivo) > Imprimir > **Salvar** em `.xlsx`, um arquivo por empresa.
+* **Enviar à rota:** os `.xlsx` em `ferias` e o layout 101 gerado na mesma data em `colaboradores`
+  (de lá vêm código, nome, setor e função, que precisam ser iguais aos do layout 101).
+* **Regras:** uma linha por período em aberto; `SEQUENCIA` é o ano de início do período; `QTDE_DIAS` é o saldo
+  a gozar (`Restam`), e períodos sem saldo não entram; `PRAZO_DE_GOZO` é a data limite. `SETOR` usa
+  `NOME_SETOR` ou, se vazio, `NOME_DEPARTAMENTO`. Programação, pagamento, abono e faltas ficam vazios.
+* `incluir_em_andamento=false` deixa de fora os períodos aquisitivos que ainda não terminaram.
+* **Pendências:** `periodo_vencido` (data limite anterior à referência), `colaborador_fora_do_layout_101`
+  (admitido depois da exportação de empregados; exporte tudo no mesmo dia) e `saldo_nao_inteiro`.

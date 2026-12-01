@@ -15,12 +15,13 @@ import csv
 import io
 import re
 import zipfile
+from datetime import date, datetime
 from typing import Optional
 
 from openpyxl import load_workbook
 
 from classes import rhgestor_csv as csvlib
-from classes.rhgestor_layouts import COLABORADORES
+from classes.rhgestor_layouts import COLABORADORES, FERIAS
 
 # código no Fortes -> (nome, raiz do CNPJ, apelido), como na carga aceita pela Sólides
 EMPRESAS = {
@@ -398,3 +399,150 @@ def montar_colaboradores(empregados: list, dependentes: Optional[list] = None, r
         "pendencias": {t: {"total": len(v), "empresa_codigo": v[:100]} for t, v in sorted(pendencias.items())},
     }
     return resultado, relatorio
+
+
+# ---------------------------------------------------------------- férias (layout 202)
+
+RE_PERIODO = re.compile(r"^(\d{2}/\d{2}/\d{4})\s*a\s*(\d{2}/\d{2}/\d{4})$")
+RE_CNPJ_RAIZ = re.compile(r"CNPJ:\s*(\d{2})\.(\d{3})\.(\d{3})/")
+RE_REFERENCIA = re.compile(r"Per.odo:\s*\d{2}/\d{2}/\d{4}\s*a\s*(\d{2}/\d{2}/\d{4})")
+
+
+def _data(valor: str) -> date:
+    return datetime.strptime(valor, "%d/%m/%Y").date()
+
+
+def _numero(valor: str) -> Optional[float]:
+    try:
+        return float(str(valor).strip().replace(".", "").replace(",", "."))
+    except ValueError:
+        return None
+
+
+def ler_ferias(conteudo: bytes, nome_arquivo: str) -> tuple:
+    """Lê o relatório 'Férias Previstas' (Relatórios > Férias > Previsão) salvo em .xlsx.
+
+    Cada empregado ocupa duas linhas: na primeira ficam código, cargo, período,
+    dias de direito até a referência e prazo; na segunda, o direito e o que resta.
+    Devolve (código da empresa, data de referência, lista de registros).
+    """
+    try:
+        planilha = load_workbook(io.BytesIO(conteudo), read_only=True, data_only=True).active
+    except (zipfile.BadZipFile, KeyError, OSError, ValueError):
+        raise ErroFortes(f"'{nome_arquivo}': não é um arquivo .xlsx válido.")
+
+    empresa = referencia = None
+    registros: list = []
+    atual = None
+    for linha in planilha.iter_rows(values_only=True):
+        c = [("" if v is None else str(v).strip()) for v in linha] + [""] * 17
+        texto = " ".join(x for x in c if x)
+        if empresa is None and (achado := RE_CNPJ_RAIZ.search(texto)):
+            raiz = "".join(achado.groups())
+            empresa = next((cod for cod, (_, cnpj, _) in EMPRESAS.items() if cnpj == raiz), None)
+            if empresa is None:
+                raise ErroFortes(f"'{nome_arquivo}': CNPJ de empresa desconhecida.")
+        if referencia is None and (achado := RE_REFERENCIA.search(texto)):
+            referencia = _data(achado.group(1))
+        if re.fullmatch(r"\d{6}", c[0]):
+            periodo = RE_PERIODO.match(c[4])
+            if not periodo:
+                raise ErroFortes(f"'{nome_arquivo}': período aquisitivo ilegível no empregado {c[0]}.")
+            atual = {"CODIGO": c[0], "inicio": periodo.group(1), "fim": periodo.group(2), "limite": c[12],
+                     "acumulado": _numero(c[8]), "direito": None, "restam": None}
+            if not RE_DATA.match(atual["limite"]):
+                raise ErroFortes(f"'{nome_arquivo}': data limite ilegível no empregado {c[0]}.")
+            registros.append(atual)
+        elif atual is not None and atual["restam"] is None and c[10]:
+            atual["direito"], atual["restam"] = _numero(c[6]), _numero(c[10])
+    if empresa is None or referencia is None:
+        raise ErroFortes(f"'{nome_arquivo}': não parece o relatório 'Férias Previstas' (sem empresa ou referência).")
+    if not registros or any(r["restam"] is None for r in registros):
+        raise ErroFortes(f"'{nome_arquivo}': registros incompletos (esperadas duas linhas por empregado).")
+    return empresa, referencia, registros
+
+
+def montar_ferias(ferias: list, colaboradores: bytes, incluir_em_andamento: bool = True) -> tuple:
+    """Gera o layout 202 (férias) com os períodos em aberto do Fortes.
+
+    `ferias`: lista de (nome, bytes .xlsx), um por empresa. `colaboradores`: layout 101
+    já gerado, de onde vêm código, nome, setor e função (têm de ser os mesmos).
+    QTDE_DIAS é o saldo a gozar ("Restam"); períodos sem saldo não entram.
+    Devolve (csv, relatorio). Levanta ErroFortes.
+    """
+    if not ferias:
+        raise ErroFortes("Envie ao menos um relatório 'Férias Previstas'.")
+    try:
+        texto, _ = csvlib.decodificar(colaboradores)
+    except UnicodeDecodeError:
+        raise ErroFortes("O arquivo de colaboradores não é UTF-8.")
+    leitor = csv.reader(io.StringIO(texto, newline=""), delimiter=";", quoting=csv.QUOTE_NONE)
+    cabecalho = next(leitor, [])
+    if cabecalho != COLABORADORES:
+        raise ErroFortes("O arquivo de colaboradores não tem o cabeçalho do layout 101.")
+    pos = {c: i for i, c in enumerate(cabecalho)}
+    pessoas: dict = {}
+    for campos in leitor:
+        if len(campos) == len(cabecalho):
+            pessoas[(campos[pos["COD_EMPRESA"]], campos[pos["CODIGO"]][3:].lstrip("0"))] = campos
+
+    saida: list = []
+    por_empresa: dict = {}
+    pendencias: dict = {}
+    contagem = {"sem_saldo": 0, "em_andamento_fora": 0, "vencidos": 0, "em_andamento": 0}
+    for nome, conteudo in ferias:
+        empresa, referencia, registros = ler_ferias(conteudo, nome)
+        if empresa in por_empresa:
+            raise ErroFortes(f"Dois relatórios de férias para a empresa {empresa}.")
+        por_empresa[empresa] = {"periodos": len(registros), "referencia": referencia.strftime("%d/%m/%Y")}
+        numero_empresa = str(int(empresa))
+        for r in registros:
+            marca = f"{empresa}/{r['CODIGO']}"
+            pessoa = pessoas.get((numero_empresa, r["CODIGO"].lstrip("0")))
+            if pessoa is None:
+                pendencias.setdefault("colaborador_fora_do_layout_101", []).append(marca)
+                continue
+            if not r["restam"]:
+                contagem["sem_saldo"] += 1
+                continue
+            em_andamento = _data(r["fim"]) > referencia
+            if em_andamento and not incluir_em_andamento:
+                contagem["em_andamento_fora"] += 1
+                continue
+            if _data(r["limite"]) < referencia:
+                contagem["vencidos"] += 1
+                pendencias.setdefault("periodo_vencido", []).append(marca)
+            contagem["em_andamento"] += em_andamento
+            if r["restam"] != int(r["restam"]):
+                pendencias.setdefault("saldo_nao_inteiro", []).append(marca)
+            saida.append({
+                "CODIGO_EMPRESA": numero_empresa,
+                "NOME_EMPRESA": pessoa[pos["NOME_EMPRESA"]],
+                "CODIGO_COLABORADOR": pessoa[pos["CODIGO"]],
+                "NOME_COLABORADOR": pessoa[pos["NOME"]],
+                "SETOR": pessoa[pos["NOME_SETOR"]] or pessoa[pos["NOME_DEPARTAMENTO"]],
+                "FUNCAO": pessoa[pos["NOME_CARGO"]],
+                "SEQUENCIA": r["inicio"][-4:],
+                "PERIODO_INICIAL": r["inicio"],
+                "PERIODO_FINAL": r["fim"],
+                "QTDE_DIAS": str(int(r["restam"])),
+                "PRAZO_DE_GOZO": r["limite"],
+            })
+
+    def limpar(valor: str) -> str:
+        return re.sub(r"[;\r\n]+", " ", valor).strip()
+
+    texto = "".join(
+        ";".join(valores) + "\r\n"
+        for valores in [FERIAS] + [[limpar(l.get(c, "")) for c in FERIAS] for l in saida]
+    )
+    relatorio = {
+        "linhas": len(saida),
+        "empresas": por_empresa,
+        "empresas_sem_arquivo": sorted(set(EMPRESAS) - set(por_empresa)),
+        "sem_saldo_ignorados": contagem["sem_saldo"],
+        "periodos_em_andamento": contagem["em_andamento"],
+        "em_andamento_fora_do_arquivo": contagem["em_andamento_fora"],
+        "pendencias": {t: {"total": len(v), "empresa_codigo": v[:100]} for t, v in sorted(pendencias.items())},
+    }
+    return texto.encode("utf-8"), relatorio

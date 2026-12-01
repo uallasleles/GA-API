@@ -7,6 +7,7 @@ from openpyxl import Workbook
 
 from classes import rhgestor_csv
 from classes import rhgestor_fortes as fortes
+from classes import rhgestor_layouts
 from classes.rhgestor_layouts import COLABORADORES
 from tests.test_rhgestor_router import ctx  # noqa: F401  (fixture)
 
@@ -118,4 +119,70 @@ def test_rota_devolve_csv_sem_chamar_a_solides(ctx):  # noqa: F811
     assert resumo["linhas"] == 1
     erro = cliente.post("/RHGestor/Fortes/Colaboradores", files=[("empregados", ("x.csv", b"x"))])
     assert erro.status_code == 422
+    assert chamadas == []
+
+
+# ---------------------------------------------------------------- férias
+
+def ferias_xlsx(cnpj="12.531.337/0001-04", periodos=(("000042", "01/10/2025 a 30/09/2026", "30,0", "31/08/2027", "30,0"),
+                                                      ("000042", "01/10/2026 a 30/09/2027", "2,5", "30/08/2028", "30,0"),
+                                                      ("000042", "01/10/2024 a 30/09/2025", "30,0", "01/01/2026", "0,0"))):
+    wb = Workbook()
+    ws = wb.active
+    ws.append(["Férias Previstas"] + [None] * 15 + ["Pag.: 1 de 1"])
+    ws.append(["Empresa:", f"EMPRESA TESTE - CNPJ: {cnpj}"])
+    ws.append(["Período:  01/12/2026 a 01/12/2026"])
+    ws.append(["Código", "Empregado"])
+    for cod, per, acumulado, limite, restam in periodos:
+        ws.append([cod, "José Teste", "Cargo", "02/01/2024", per, None, None, None, acumulado, None, None, None, limite, "1/(0,0)", None, None, ""])
+        ws.append([None] * 6 + ["30,0"] + [None] * 3 + [restam])
+    saida = io.BytesIO()
+    wb.save(saida)
+    return saida.getvalue()
+
+
+def colaboradores_101():
+    saida, _ = fortes.montar_colaboradores([(ARQ, exportacao())])
+    return saida
+
+
+def test_ferias_usa_o_saldo_e_ignora_periodo_sem_saldo():
+    saida, rel = fortes.montar_ferias([("f.xlsx", ferias_xlsx())], colaboradores_101())
+    linhas = ler(saida)
+    assert saida.decode().split("\r\n")[0].split(";") == rhgestor_layouts.FERIAS
+    assert [(l["SEQUENCIA"], l["QTDE_DIAS"], l["PRAZO_DE_GOZO"]) for l in linhas] == [
+        ("2025", "30", "31/08/2027"), ("2026", "30", "30/08/2028")]
+    assert linhas[0]["CODIGO_COLABORADOR"] == "0650000042" and linhas[0]["CODIGO_EMPRESA"] == "65"
+    assert (rel["linhas"], rel["sem_saldo_ignorados"], rel["periodos_em_andamento"]) == (2, 1, 1)
+    assert not rhgestor_csv.validar("ferias", saida)["problemas"]
+    fora, rel2 = fortes.montar_ferias([("f.xlsx", ferias_xlsx())], colaboradores_101(), incluir_em_andamento=False)
+    assert len(ler(fora)) == 1 and rel2["em_andamento_fora_do_arquivo"] == 1
+
+
+def test_ferias_pendencias():
+    xlsx = ferias_xlsx(periodos=(("000042", "01/10/2023 a 30/09/2024", "30,0", "01/01/2026", "30,0"),
+                                 ("000099", "01/10/2025 a 30/09/2026", "30,0", "31/08/2027", "30,0")))
+    _, rel = fortes.montar_ferias([("f.xlsx", xlsx)], colaboradores_101())
+    assert rel["pendencias"]["periodo_vencido"]["empresa_codigo"] == ["0065/000042"]
+    assert rel["pendencias"]["colaborador_fora_do_layout_101"]["empresa_codigo"] == ["0065/000099"]
+
+
+@pytest.mark.parametrize("ferias, trecho", [
+    ([], "ao menos um"),
+    ([("f.xlsx", b"nada")], "xlsx"),
+    ([("f.xlsx", ferias_xlsx(cnpj="99.999.999/0001-00"))], "desconhecida"),
+    ([("a.xlsx", ferias_xlsx()), ("b.xlsx", ferias_xlsx())], "Dois relatórios"),
+])
+def test_ferias_entradas_invalidas(ferias, trecho):
+    with pytest.raises(fortes.ErroFortes, match=trecho):
+        fortes.montar_ferias(ferias, colaboradores_101())
+
+
+def test_rota_ferias(ctx):  # noqa: F811
+    cliente, chamadas = ctx
+    arquivos = [("ferias", ("f.xlsx", ferias_xlsx())), ("colaboradores", ("c.csv", colaboradores_101()))]
+    resposta = cliente.post("/RHGestor/Fortes/Ferias", files=arquivos)
+    assert resposta.status_code == 200 and resposta.headers["x-linhas"] == "2"
+    assert cliente.post("/RHGestor/Fortes/Ferias?relatorio=true", files=arquivos).json()["linhas"] == 2
+    assert cliente.post("/RHGestor/Fortes/Ferias", files=arquivos[:1]).status_code == 422
     assert chamadas == []
