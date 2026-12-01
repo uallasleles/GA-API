@@ -105,6 +105,27 @@ def test_falha_na_solides_vira_502_e_historico(ctx, monkeypatch):
     assert r.status_code == 502 and not r.json()["sucesso"]
     assert SEGREDO not in r.text
     assert client.get("/RHGestor/Historico?sucesso=false").json()[0]["http_status"] == 401
+    mensagem = r.json()["resposta_solides"]["mensagem"]
+    assert "HTTP 401" in mensagem and "credencial inválida" in mensagem and "teste" in mensagem
+
+
+def test_falha_de_login_mostra_motivo_sem_vazar_a_credencial(ctx, monkeypatch):
+    client, _ = ctx
+    corpo = {"Status": "error", "Data": None, "Message": f"Chave {SEGREDO} inválida para t@exemplo.com"}
+    monkeypatch.setattr(rhgestor.requests, "post", lambda url, **kw: Resp(200, corpo))
+    r = client.post("/RHGestor/Importar/colaboradores", files={"file": ("c.csv", csv_bytes(), "text/csv")})
+    assert r.status_code == 502
+    mensagem = r.json()["resposta_solides"]["mensagem"]
+    assert "HTTP 200" in mensagem and "inválida" in mensagem
+    assert SEGREDO not in r.text and "t@exemplo.com" not in r.text
+    assert SEGREDO not in client.get("/RHGestor/Historico").text
+
+
+def test_falha_de_login_sem_corpo_json(ctx, monkeypatch):
+    client, _ = ctx
+    monkeypatch.setattr(rhgestor.requests, "post", lambda url, **kw: Resp(200, "<html>"))
+    r = client.post("/RHGestor/Importar/colaboradores", files={"file": ("c.csv", csv_bytes(), "text/csv")})
+    assert r.status_code == 502 and "sem mensagem" in r.json()["resposta_solides"]["mensagem"]
 
 
 def test_validar_nao_envia(ctx):

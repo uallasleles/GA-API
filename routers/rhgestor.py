@@ -229,13 +229,25 @@ def importar_csv(
         base = _base_url()
         auth = requests.post(f"{base}/api/auth", json={"email": email, "key": chave}, timeout=TIMEOUT)
         token = None
+        corpo_auth: object = None
         try:
-            token = ((auth.json() or {}).get("Data") or {}).get("Token")
-        except ValueError:
+            corpo_auth = auth.json()
+            token = ((corpo_auth or {}).get("Data") or {}).get("Token")
+        except (ValueError, AttributeError):
             pass
         if auth.status_code != 200 or not token:
             http_status = auth.status_code
-            mensagem = "Falha na autenticação na API da Sólides (verifique as credenciais configuradas)."
+            detalhe = ""
+            if isinstance(corpo_auth, dict):
+                texto = str(corpo_auth.get("Message") or corpo_auth.get("message") or corpo_auth.get("Status") or "")
+                for segredo in (email, chave):  # nunca devolve a credencial, mesmo que a Sólides a repita
+                    texto = texto.replace(segredo, "***")
+                detalhe = texto[:200]
+            mensagem = (
+                f"Falha na autenticação na API da Sólides (HTTP {auth.status_code}"
+                + (f": {detalhe}" if detalhe else ", sem mensagem")
+                + f"; ambiente {ambiente.value}). Verifique e-mail e chave configurados."
+            )
             resposta = {"mensagem": mensagem}
         else:
             envio = requests.post(
