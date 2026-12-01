@@ -50,3 +50,43 @@ uv run pytest
 ```
 
 Usam só CSV sintético e a Sólides simulada (nenhum envio real).
+
+## Gerar o layout 101 a partir do Fortes AC
+
+`POST /RHGestor/Fortes/Colaboradores` (escopo `rhgestor:importar`). Não grava no banco nem envia à Sólides.
+
+### 1. Exportar no Fortes
+
+| Arquivo | Onde | Cuidados |
+|---|---|---|
+| Empregados (um por empresa) | Empregados > Relatórios (F6) > Listagem de Empregados > **Exportar** | Marcar **todas** as colunas. O nome termina no código da empresa: `... - 0065.csv` |
+| Dependentes (um por empresa) | Relatórios > Empregados > Salário Família/Dependentes > Dependentes > Visualizar > **Salvar** | Período de admissão desde 01/01/1980, formato **.xlsx**, páginas **Tudo** |
+
+No acesso pelo navegador (RDWeb), salve o `.xlsx` em Documentos no servidor e copie só ele para
+`Unidade Virtual > Downloads`.
+
+### 2. Gerar, conferir e enviar
+
+1. `Fortes/Colaboradores?relatorio=true` com os arquivos: confira totais e pendências.
+2. Repita sem `relatorio` para baixar o CSV.
+3. `Importar/colaboradores?ambiente=teste`, **sem** `converter` (o arquivo já sai convertido).
+
+`referencia` é um layout 101 já aceito: o código de horário não vem na exportação do Fortes.
+
+### Pendências do relatório
+
+| Pendência | O que significa |
+|---|---|
+| `tem_filhos_mas_sem_arquivo_de_dependentes` | Falta o `.xlsx` da empresa; os campos dos filhos saem vazios |
+| `quantidade_de_filhos_divergente` | O cadastro e o relatório de dependentes não batem |
+| `filho_sem_cpf` | CPF vazio ou zerado no Fortes |
+| `sem_codigo_de_horario` | Jornada que não está na referência |
+| `categoria_diferente_de_empregado` | Ex.: diretor sem vínculo; hoje segue como `Celetista` |
+| `motivo_admissao_desconhecido`, `escolaridade_desconhecida`, `sem_pais`, `cpf_repetido` | Conferir no Fortes |
+
+### Limites conhecidos
+
+* A exportação testada traz só ativos. Desligamentos (`DTRESCISAO`) ainda não foram testados com arquivo real.
+* A validação aponta `TAMANHO` em `ESCALA_COLABORADOR`, `CARTEIRA_HABILITACAO` e nomes de departamento,
+  como na carga já aceita pela Sólides.
+* Os dados das empresas estão em `classes/rhgestor_fortes.py`; empresa nova exige incluir o código.

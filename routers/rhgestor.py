@@ -1,17 +1,19 @@
 import logging
 import os
+from datetime import date
 from enum import Enum
-from typing import Annotated, Optional
+from typing import Annotated, List, Optional
 
 import requests
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Security, UploadFile, status
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from sqlmodel import Session, select
 
 from auth.Auth import User, get_current_user
 from auth.database import get_session
 from auth.models.rhgestor import RHGestorEnvioDB
 from classes import rhgestor_csv as csvlib
+from classes import rhgestor_fortes as fortes
 
 logger = logging.getLogger(__name__)
 
@@ -99,6 +101,54 @@ def validar_csv(
     if alteracoes is not None:
         resultado["conversao"] = {"aplicada": True, "alteracoes": alteracoes}
     return resultado
+
+
+class SeparadorFilhos(str, Enum):
+    virgula = ","
+    barra = "|"
+
+
+@router.post("/Fortes/Colaboradores", summary="Gera o layout 101 a partir das exportações do Fortes (nada é enviado)")
+def gerar_do_fortes(
+    current_user: Annotated[User, Security(get_current_user, scopes=[SCOPE])],
+    empregados: List[UploadFile] = File(..., description="Exportações 'Listagem de Empregados' (.csv), uma por empresa; o nome termina no código, ex.: '- 0065.csv'."),
+    dependentes: Optional[List[UploadFile]] = File(None, description="Relatórios 'Listagem de Dependentes' (.xlsx)."),
+    referencia: Optional[UploadFile] = File(None, description="Layout 101 já aceito; dele vem o COD_HORARIO_TRABALHO."),
+    separador_filhos: SeparadorFilhos = Query(SeparadorFilhos.virgula, description="Separador entre filhos (o manual cita '|'; a carga aceita usou ',')."),
+    ano_nascimento_filhos: bool = Query(False, description="true envia só o ano em NAS_FILHOS."),
+    relatorio: bool = Query(False, description="true devolve só o resumo e as pendências (empresa/código), sem o arquivo."),
+):
+    """
+    Monta o CSV do layout 101 (UTF-8, `;`), já com CODIGO, acentos e salários ajustados.
+    Os arquivos são processados sem gravação no banco e nada é enviado à Sólides.
+    Para enviar, use o CSV gerado em `Importar/colaboradores` **sem** `converter`.
+    """
+    def ler(f: UploadFile) -> tuple:
+        return os.path.basename(f.filename or ""), _ler_arquivo(f)
+
+    try:
+        conteudo, resumo = fortes.montar_colaboradores(
+            [ler(f) for f in empregados],
+            [ler(f) for f in dependentes or []],
+            _ler_arquivo(referencia) if referencia else None,
+            separador_filhos.value,
+            ano_nascimento_filhos,
+        )
+    except fortes.ErroFortes as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
+    logger.info("RHGestor Fortes usuario=%s linhas=%s", current_user.username, resumo["linhas"])
+    if relatorio:
+        return resumo
+    nome = f"colaboradores_fortes_{date.today():%Y%m%d}.csv"
+    return Response(
+        content=conteudo,
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{nome}"',
+            "Cache-Control": "no-store",
+            "X-Linhas": str(resumo["linhas"]),
+        },
+    )
 
 
 @router.post("/Importar/{layout}", summary="Envia um CSV à API da Sólides (RHGestor)")
