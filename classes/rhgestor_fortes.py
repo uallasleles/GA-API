@@ -326,14 +326,14 @@ def horarios_da_referencia(conteudo: bytes) -> dict:
 # ---------------------------------------------------------------- montagem
 
 def montar_colaboradores(empregados: list, dependentes: Optional[list] = None, referencia: Optional[bytes] = None,
-                         separador_filhos: str = ",", ano_nascimento_filhos: bool = False) -> tuple:
+                         separador_filhos: str = "|", ano_nascimento_filhos: bool = False) -> tuple:
     """Gera o layout 101 completo.
 
     `empregados` e `dependentes` são listas de (nome_do_arquivo, bytes).
     Devolve (csv_convertido, relatorio). Levanta ErroFortes.
 
-    Os padrões dos filhos (vírgula e data completa) repetem a carga já aceita; o
-    manual pede '|' e só o ano.
+    Os filhos são separados por '|', como a Sólides confirmou (chamado #2863869,
+    02/12/2026). A data de nascimento segue completa, apesar de o manual citar o ano.
     """
     if not empregados:
         raise ErroFortes("Envie ao menos uma exportação de empregados.")

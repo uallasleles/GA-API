@@ -73,6 +73,8 @@ No acesso pelo navegador (RDWeb), salve o `.xlsx` em Documentos no servidor e co
 
 `referencia` é um layout 101 já aceito: o código de horário não vem na exportação do Fortes.
 
+Os dados de vários filhos vão separados por `|` (padrão de `separador_filhos`), como a Sólides pede.
+
 ### Pendências do relatório
 
 | Pendência | O que significa |

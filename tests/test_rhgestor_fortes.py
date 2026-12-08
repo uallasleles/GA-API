@@ -40,7 +40,7 @@ def exportacao(**campos):
     return texto.encode("cp1252")
 
 
-def dependentes(cnpj="12.531.337/0001-04", cpf="000.000.000-00"):
+def dependentes(cnpj="12.531.337/0001-04", cpf="000.000.000-00", extras=()):
     wb = Workbook()
     for linha in (
         ["Listagem de Dependentes"],
@@ -49,6 +49,7 @@ def dependentes(cnpj="12.531.337/0001-04", cpf="000.000.000-00"):
         ["000042", "José Teste", "M", "01/01/1990", "02/01/2024"],
         ["Maria Teste", cpf, "F", "15/09/2023", "3a 2m", "Filho(a) ou enteado(a)", "15/09/2023 a"],
         ["Ana Teste", "123.456.789-09", "F", "01/01/1990", "36a 0m", "Cônjuge"],
+        *extras,
     ):
         wb.active.append(linha)
     saida = io.BytesIO()
@@ -78,6 +79,15 @@ def test_gera_layout_101_convertido():
     assert linha["CPF_FILHOS"] == ""
     assert set(rel["pendencias"]) == {"filho_sem_cpf", "sem_codigo_de_horario"}
     assert not [p for p in rhgestor_csv.validar("colaboradores", saida)["problemas"] if p["nivel"] == "erro"]
+
+
+def test_varios_filhos_sao_separados_por_barra_vertical():
+    segundo = ["Joao Teste", "123.456.789-09", "M", "01/02/2020", "6a 10m", "Filho(a) ou enteado(a)", "01/02/2020 a"]
+    saida, _ = fortes.montar_colaboradores([(ARQ, exportacao())], [("d.xlsx", dependentes(extras=[segundo]))])
+    linha = ler(saida)[0]
+    assert linha["NOME_FILHOS"] == "Maria Teste|Joao Teste"
+    assert linha["NAS_FILHOS"] == "15/09/2023|01/02/2020"
+    assert linha["SEXO_FILHOS"].count("|") == 1
 
 
 def test_sem_arquivo_de_dependentes_vira_pendencia():

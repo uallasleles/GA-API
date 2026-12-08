@@ -114,7 +114,7 @@ def gerar_do_fortes(
     empregados: List[UploadFile] = File(..., description="Exportações 'Listagem de Empregados' (.csv), uma por empresa; o nome termina no código, ex.: '- 0065.csv'."),
     dependentes: Optional[List[UploadFile]] = File(None, description="Relatórios 'Listagem de Dependentes' (.xlsx)."),
     referencia: Optional[UploadFile] = File(None, description="Layout 101 já aceito; dele vem o COD_HORARIO_TRABALHO."),
-    separador_filhos: SeparadorFilhos = Query(SeparadorFilhos.virgula, description="Separador entre filhos (o manual cita '|'; a carga aceita usou ',')."),
+    separador_filhos: SeparadorFilhos = Query(SeparadorFilhos.barra, description="Separador entre filhos. A Sólides pede '|'."),
     ano_nascimento_filhos: bool = Query(False, description="true envia só o ano em NAS_FILHOS."),
     relatorio: bool = Query(False, description="true devolve só o resumo e as pendências (empresa/código), sem o arquivo."),
 ):
