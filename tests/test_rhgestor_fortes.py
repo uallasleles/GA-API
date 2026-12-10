@@ -225,6 +225,21 @@ def test_rota_ferias(ctx):  # noqa: F811
 def test_dependentes_e_ferias_em_xls_dao_o_mesmo_que_xlsx():
     assert fortes.ler_dependentes(para_xls(dependentes()), "d.xls") == fortes.ler_dependentes(dependentes(), "d.xlsx")
     assert fortes.ler_ferias(para_xls(ferias_xlsx()), "f.xls") == fortes.ler_ferias(ferias_xlsx(), "f.xlsx")
+    # o .xls do Fortes traz o direito e o saldo na mesma linha do código
+    from openpyxl import load_workbook
+    wb = load_workbook(io.BytesIO(ferias_xlsx()))
+    ws = wb.active
+    linhas = [list(r) for r in ws.iter_rows(values_only=True)]
+    for i, linha in enumerate(linhas):
+        if linha[0] and re.fullmatch(r"\d{6}", str(linha[0])):
+            linha[6], linha[10] = linhas[i + 1][6], linhas[i + 1][10]
+    uma_linha = Workbook()
+    for linha in linhas:
+        if any(v for v in linha) and not (linha[0] is None and linha[6] == "30,0" and not linha[2]):
+            uma_linha.active.append(linha)
+    saida = io.BytesIO()
+    uma_linha.save(saida)
+    assert fortes.ler_ferias(para_xls(saida.getvalue()), "f.xls") == fortes.ler_ferias(ferias_xlsx(), "f.xlsx")
     saida, rel = fortes.montar_ferias([("f.xls", para_xls(ferias_xlsx()))], colaboradores_101())
     assert rel["linhas"] == 2
     with pytest.raises(fortes.ErroFortes, match="xls ou .xlsx"):

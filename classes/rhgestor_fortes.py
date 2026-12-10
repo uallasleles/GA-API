@@ -442,8 +442,9 @@ def _numero(valor: str) -> Optional[float]:
 def ler_ferias(conteudo: bytes, nome_arquivo: str) -> tuple:
     """Lê o relatório 'Férias Previstas' (Relatórios > Férias > Previsão) salvo em .xls ou .xlsx.
 
-    Cada empregado ocupa duas linhas: na primeira ficam código, cargo, período,
+    No .xlsx cada empregado ocupa duas linhas: na primeira ficam código, cargo, período,
     dias de direito até a referência e prazo; na segunda, o direito e o que resta.
+    No .xls tudo vem numa linha só, nas mesmas colunas.
     Devolve (código da empresa, data de referência, lista de registros).
     """
     empresa = referencia = None
@@ -468,12 +469,14 @@ def ler_ferias(conteudo: bytes, nome_arquivo: str) -> tuple:
             if not RE_DATA.match(atual["limite"]):
                 raise ErroFortes(f"'{nome_arquivo}': data limite ilegível no empregado {c[0]}.")
             registros.append(atual)
+            if c[10]:  # no .xls o direito e o saldo vêm na mesma linha do código
+                atual["direito"], atual["restam"] = _numero(c[6]), _numero(c[10])
         elif atual is not None and atual["restam"] is None and c[10]:
             atual["direito"], atual["restam"] = _numero(c[6]), _numero(c[10])
     if empresa is None or referencia is None:
         raise ErroFortes(f"'{nome_arquivo}': não parece o relatório 'Férias Previstas' (sem empresa ou referência).")
     if not registros or any(r["restam"] is None for r in registros):
-        raise ErroFortes(f"'{nome_arquivo}': registros incompletos (esperadas duas linhas por empregado).")
+        raise ErroFortes(f"'{nome_arquivo}': registros incompletos (sem o direito e o saldo de algum empregado).")
     return empresa, referencia, registros
 
 
