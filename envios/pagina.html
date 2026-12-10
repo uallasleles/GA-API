@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Astória API · Central de envios</title>
+<style>
+  :root { --roxo: #3b1e6e; --borda: #d8dce3; --fundo: #f4f5f8; --texto: #1f2937; --suave: #64748b;
+          --ok: #166534; --okf: #dcfce7; --erro: #991b1b; --errof: #fee2e2; --aviso: #fff4ce; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+         color: var(--texto); background: var(--fundo); font-size: 15px; }
+  header { background: var(--roxo); color: #fff; padding: 12px 20px; display: flex; align-items: center; gap: 16px; }
+  header h1 { font-size: 1.05rem; margin: 0; flex: 1; }
+  header button { background: transparent; color: #fff; border: 1px solid #ffffff80; }
+  main { display: grid; grid-template-columns: 280px 1fr; gap: 20px; padding: 20px; max-width: 1200px; margin: 0 auto; }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; } }
+  nav, section, .login { background: #fff; border: 1px solid var(--borda); border-radius: 10px; }
+  nav { padding: 12px; align-self: start; }
+  nav h2 { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: var(--suave); margin: 14px 8px 6px; }
+  nav h2:first-child { margin-top: 4px; }
+  nav button { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 8px 10px;
+               border-radius: 6px; color: var(--texto); font-size: .92rem; }
+  nav button:hover { background: var(--fundo); }
+  nav button.ativo { background: #ede7f6; color: var(--roxo); font-weight: 600; }
+  section { padding: 20px 24px; }
+  section h2 { margin: 0 0 4px; font-size: 1.2rem; color: var(--roxo); }
+  .descricao { color: var(--suave); margin: 0 0 18px; }
+  .campo { margin-bottom: 16px; }
+  .campo > label { display: block; font-weight: 600; margin-bottom: 4px; }
+  .campo .ajuda { color: var(--suave); font-size: .82rem; margin-top: 4px; }
+  .obrig::after { content: " *"; color: var(--erro); }
+  input[type=text], input[type=password], input[type=date], input[type=number], select {
+    width: 100%; max-width: 420px; padding: 8px 10px; border: 1px solid var(--borda); border-radius: 6px; font-size: .95rem; }
+  .arquivos { border: 2px dashed var(--borda); border-radius: 8px; padding: 12px; max-width: 620px; }
+  .arquivos.sobre { border-color: var(--roxo); background: #f7f3fc; }
+  .arquivos ul { margin: 8px 0 0; padding-left: 18px; font-size: .88rem; }
+  .arquivos .vazio { color: var(--suave); font-size: .88rem; }
+  .linha { display: flex; gap: 8px; align-items: center; }
+  button { padding: 8px 16px; border-radius: 6px; border: 1px solid var(--roxo); background: var(--roxo);
+           color: #fff; font-size: .95rem; cursor: pointer; }
+  button.secundario { background: #fff; color: var(--roxo); }
+  button:disabled { opacity: .5; cursor: wait; }
+  .acoes { display: flex; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
+  .confirmar { background: var(--aviso); border: 1px solid #e0b000; border-radius: 8px; padding: 10px 12px; max-width: 620px; }
+  .resultado { margin-top: 22px; border-radius: 8px; padding: 14px 16px; }
+  .resultado.ok { background: var(--okf); color: var(--ok); }
+  .resultado.erro { background: var(--errof); color: var(--erro); }
+  .resultado h3 { margin: 0 0 8px; font-size: 1rem; }
+  .resultado pre { background: #fff; color: var(--texto); padding: 12px; border-radius: 6px; overflow: auto;
+                   max-height: 420px; font-size: .82rem; margin: 8px 0 0; }
+  .resultado table { border-collapse: collapse; background: #fff; color: var(--texto); margin: 6px 0 12px; font-size: .85rem; }
+  .resultado th, .resultado td { border: 1px solid var(--borda); padding: 4px 8px; text-align: left; vertical-align: top; }
+  .resultado th { background: #f1f2f6; }
+  .resultado td.num { text-align: right; }
+  .resultado h4 { margin: 12px 0 4px; font-size: .9rem; color: var(--texto); }
+  .resultado details { margin-top: 10px; color: var(--texto); }
+  .bloco { margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--borda); }
+  .bloco h3 { margin: 0 0 4px; font-size: 1.02rem; color: var(--roxo); }
+  .opcoes { display: flex; gap: 14px; flex-wrap: wrap; }
+  table.lista { border-collapse: collapse; font-size: .86rem; margin-top: 8px; width: 100%; }
+  table.lista th, table.lista td { border-bottom: 1px solid var(--borda); padding: 6px 8px; text-align: left; vertical-align: top; }
+  table.lista th { color: var(--suave); font-weight: 600; }
+  table.lista button { padding: 3px 10px; font-size: .82rem; margin-right: 4px; }
+  .selo { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: .78rem; }
+  .selo.ok { background: var(--okf); color: var(--ok); } .selo.erro { background: var(--errof); color: var(--erro); }
+  .selo.pausa { background: #eceff3; color: var(--suave); }
+  .login { max-width: 360px; margin: 10vh auto; padding: 28px; }
+  .login h2 { margin: 0 0 4px; color: var(--roxo); }
+  .login p { margin: 0 0 20px; color: var(--suave); font-size: .9rem; }
+  .login input { max-width: none; margin-bottom: 12px; }
+  .login button { width: 100%; }
+  .msg { color: var(--erro); font-size: .88rem; min-height: 1.2em; margin: 0 0 8px; }
+  .oculto { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Astória API · Central de envios</h1>
+  <span id="usuario"></span>
+  <button id="sair" class="oculto" type="button">Sair</button>
+</header>
+
+<form class="login oculto" id="login">
+  <h2>Entrar</h2>
+  <p>Use o mesmo usuário da Astória API.</p>
+  <input type="text" name="username" placeholder="Usuário" autocomplete="username" required>
+  <input type="password" name="password" placeholder="Senha" autocomplete="current-password" required>
+  <p class="msg" id="login-msg"></p>
+  <button type="submit">Entrar</button>
+</form>
+
+<main class="oculto" id="app">
+  <nav id="menu"></nav>
+  <section id="painel"><p class="descricao">Escolha um processo no menu.</p></section>
+</main>
+
+<script>
+"use strict";
+const CHAVE = "ga-api-envios-token";
+const $ = (s, el = document) => el.querySelector(s);
+const el = (tag, props = {}, ...filhos) => {
+  const e = document.createElement(tag);
+  Object.entries(props).forEach(([k, v]) => {
+    if (k === "class") e.className = v;
+    else if (k === "text") e.textContent = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (v !== undefined && v !== null && v !== false) e.setAttribute(k, v === true ? "" : v);
+  });
+  filhos.flat().forEach((f) => f != null && e.append(f));
+  return e;
+};
+
+let token = sessionStorage.getItem(CHAVE);
+let processos = [];
+let recorrencias = {};
+const selecionados = {};  // nome do campo -> File[]
+
+function mostrarLogin(msg = "") {
+  sessionStorage.removeItem(CHAVE); token = null;
+  $("#app").classList.add("oculto"); $("#sair").classList.add("oculto"); $("#usuario").textContent = "";
+  $("#login").classList.remove("oculto"); $("#login-msg").textContent = msg;
+}
+
+async function chamar(url, opcoes = {}) {
+  const r = await fetch(url, { ...opcoes, headers: { ...(opcoes.headers || {}), Authorization: "Bearer " + token } });
+  if (r.status === 401) { mostrarLogin("Sessão expirada. Entre de novo."); throw new Error("401"); }
+  return r;
+}
+
+$("#login").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const dados = new URLSearchParams(new FormData(ev.target));
+  const r = await fetch("/Auth/token", { method: "POST", body: dados });
+  if (!r.ok) { $("#login-msg").textContent = "Usuário ou senha inválidos."; return; }
+  token = (await r.json()).access_token; sessionStorage.setItem(CHAVE, token);
+  ev.target.reset(); iniciar();
+});
+$("#sair").addEventListener("click", () => mostrarLogin());
+
+async function iniciar() {
+  if (!token) return mostrarLogin();
+  let r;
+  try { r = await chamar("/Envios/catalogo"); } catch { return; }
+  if (!r.ok) return mostrarLogin("Não foi possível carregar os processos.");
+  const cat = await r.json();
+  processos = cat.processos;
+  recorrencias = cat.recorrencias || {};
+  $("#login").classList.add("oculto"); $("#app").classList.remove("oculto"); $("#sair").classList.remove("oculto");
+  $("#usuario").textContent = cat.usuario;
+  const menu = $("#menu"); menu.replaceChildren();
+  if (!processos.length) menu.append(el("p", { class: "descricao", text: "Seu usuário não tem acesso a nenhum processo. Fale com a TI." }));
+  let area = null;
+  processos.forEach((p) => {
+    if (p.area !== area) { area = p.area; menu.append(el("h2", { text: area })); }
+    menu.append(el("button", { type: "button", "data-id": p.id, text: p.titulo, onclick: () => abrir(p) }));
+  });
+  const doHash = processos.find((p) => "#" + p.id === location.hash);
+  if (doHash) abrir(doHash);
+}
+
+function hoje() { return new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
+
+function campoArquivos(c, multiplo) {
+  selecionados[c.nome] = [];
+  const lista = el("ul");
+  const vazio = el("div", { class: "vazio", text: multiplo ? "Nenhum arquivo. Clique em Escolher ou arraste vários aqui." : "Nenhum arquivo." });
+  const input = el("input", { type: "file", accept: c.aceita || undefined, multiple: multiplo, "data-nome": c.nome });
+  const desenhar = () => {
+    lista.replaceChildren(...selecionados[c.nome].map((f) => el("li", { text: `${f.name} (${(f.size / 1024).toFixed(0)} KB)` })));
+    vazio.classList.toggle("oculto", selecionados[c.nome].length > 0);
+  };
+  const definir = (arquivos) => { selecionados[c.nome] = multiplo ? [...arquivos] : [...arquivos].slice(0, 1); desenhar(); };
+  input.addEventListener("change", () => definir(input.files));
+  const caixa = el("div", { class: "arquivos" }, input, vazio, lista);
+  caixa.addEventListener("dragover", (e) => { e.preventDefault(); caixa.classList.add("sobre"); });
+  caixa.addEventListener("dragleave", () => caixa.classList.remove("sobre"));
+  caixa.addEventListener("drop", (e) => { e.preventDefault(); caixa.classList.remove("sobre"); definir(e.dataTransfer.files); });
+  return caixa;
+}
+
+function controle(c) {
+  const id = "c-" + c.nome;
+  if (c.tipo === "arquivos" || c.tipo === "arquivo") return campoArquivos(c, c.tipo === "arquivos");
+  if (c.tipo === "opcoes") {
+    return el("select", { id, name: c.nome }, c.opcoes.map((o) => el("option", { value: o.valor, text: o.rotulo, selected: o.valor === c.padrao })));
+  }
+  if (c.tipo === "multiplas") {
+    const marcadas = c.padrao || [];
+    return el("div", { id, class: "opcoes" }, c.opcoes.map((o) => el("label", { class: "linha" },
+      el("input", { type: "checkbox", name: c.nome, value: o.valor, checked: marcadas.includes(o.valor) }), el("span", { text: o.rotulo }))));
+  }
+  if (c.tipo === "booleano") return el("input", { id, name: c.nome, type: "checkbox", checked: c.padrao === true });
+  if (c.tipo === "data") return el("input", { id, name: c.nome, type: "date", value: !c.padrao || c.padrao === "hoje" ? hoje() : c.padrao });
+  if (c.tipo === "numero") return el("input", { id, name: c.nome, type: "number", value: c.padrao ?? "" });
+  return el("input", { id, name: c.nome, type: "text", value: c.padrao ?? "" });
+}
+
+function abrir(p) {
+  history.replaceState(null, "", "#" + p.id);
+  document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("ativo", b.dataset.id === p.id));
+  const form = el("form", { novalidate: true });
+  p.campos.forEach((c) => {
+    const rotulo = el("label", { for: "c-" + c.nome, class: c.obrigatorio ? "obrig" : "", text: c.rotulo });
+    const ctl = controle(c);
+    const bloco = c.tipo === "booleano"
+      ? el("div", { class: "campo" }, el("label", { class: "linha" }, ctl, el("span", { text: c.rotulo })))
+      : el("div", { class: "campo" }, rotulo, ctl);
+    if (c.ajuda) bloco.append(el("div", { class: "ajuda", text: c.ajuda }));
+    form.append(bloco);
+  });
+  let confirma = null;
+  if (p.confirmar) {
+    confirma = el("div", { class: "confirmar oculto" },
+      el("label", { class: "linha" }, el("input", { type: "checkbox", id: "confirmacao" }), el("span", { text: p.confirmar.texto })));
+    form.append(confirma);
+    if (p.confirmar.campo) {
+      const ctl = form.querySelector(`[name="${p.confirmar.campo}"]`);
+      const atualizar = () => confirma.classList.toggle("oculto", ctl.value !== p.confirmar.valor);
+      ctl.addEventListener("change", atualizar); atualizar();
+    } else confirma.classList.remove("oculto");
+  }
+  const resultado = el("div");
+  const acoes = el("div", { class: "acoes" });
+  if (p.previa) acoes.append(el("button", { type: "button", class: "secundario", text: "Conferir (só o resumo)", onclick: () => executar(p, form, resultado, true) }));
+  acoes.append(el("button", { type: "button", text: p.botao || "Executar", onclick: () => executar(p, form, resultado, false) }));
+  form.append(acoes);
+  $("#painel").replaceChildren(el("h2", { text: p.titulo }), el("p", { class: "descricao", text: p.descricao }), form, resultado);
+  if (p.tarefa) $("#painel").append(blocoAgendamento(p, form), blocoHistorico(p));
+}
+
+// ---------------------------------------------------------------- agendamentos
+
+function valoresDe(form, c) {
+  if (c.tipo === "multiplas") return [...form.querySelectorAll(`input[name="${c.nome}"]:checked`)].map((x) => x.value);
+  const ctl = form.querySelector(`[name="${c.nome}"]`);
+  return c.tipo === "booleano" ? ctl.checked : ctl.value;
+}
+
+function proximaPadrao(ag) {
+  // próxima ocorrência do dia da semana/hora sugeridos (horário local do navegador)
+  const [h, m] = (ag?.hora || "12:00").split(":").map(Number);
+  const d = new Date(); d.setSeconds(0, 0); d.setHours(h, m);
+  if (ag && ag.dia_semana != null) { const alvo = (ag.dia_semana + 1) % 7; while (d.getDay() !== alvo || d <= new Date()) d.setDate(d.getDate() + 1); }
+  else if (d <= new Date()) d.setDate(d.getDate() + 1);
+  const p2 = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`;
+}
+
+function blocoAgendamento(p, form) {
+  const inicio = el("input", { type: "datetime-local", value: proximaPadrao(p.agenda_padrao) });
+  const rec = el("select", {}, Object.entries(recorrencias).map(([v, r]) => el("option", { value: v, text: r, selected: v === (p.agenda_padrao?.recorrencia || "semanal") })));
+  const relativas = p.campos.filter((c) => c.tipo === "data" && c.padrao === "hoje").map((c) =>
+    el("label", { class: "linha" }, el("input", { type: "checkbox", "data-relativa": c.nome, checked: true }),
+      el("span", { text: `Em "${c.rotulo}", usar a data do dia de cada execução` })));
+  const msg = el("div");
+  const lista = el("div");
+  const criar = async () => {
+    const parametros = {};
+    for (const c of p.campos) {
+      let v = valoresDe(form, c);
+      if (c.tipo === "numero") v = Number(v);
+      const rel = form.parentElement.querySelector(`[data-relativa="${c.nome}"]`);
+      if (rel && rel.checked) v = "hoje";
+      if (c.obrigatorio && (v === "" || (Array.isArray(v) && !v.length))) return mostrar(msg, false, `Falta o campo "${c.rotulo}".`);
+      parametros[c.nome] = v;
+    }
+    if (!inicio.value) return mostrar(msg, false, "Informe a data e a hora da primeira execução.");
+    const r = await chamar("/Envios/agendamentos", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ processo_id: p.id, parametros, inicio: inicio.value, recorrencia: rec.value }) });
+    if (!r.ok) return mostrar(msg, false, "Não foi possível agendar", el("pre", { text: (await r.json()).detail }));
+    const ag = await r.json();
+    mostrar(msg, true, `Agendado: ${ag.recorrencia_texto.toLowerCase()}, próxima execução em ${ag.proxima_execucao}.`);
+    carregarAgendamentos(p, lista);
+  };
+  carregarAgendamentos(p, lista);
+  return el("div", { class: "bloco" },
+    el("h3", { text: "Agendar" }),
+    el("p", { class: "descricao", text: "Usa os valores do formulário acima. O envio roda no servidor, mesmo com esta página fechada (horário de Brasília)." }),
+    el("div", { class: "campo" }, el("label", { text: "Primeira execução" }), inicio),
+    el("div", { class: "campo" }, el("label", { text: "Repetir" }), rec),
+    relativas.length ? el("div", { class: "campo" }, relativas) : null,
+    el("div", { class: "acoes" }, el("button", { type: "button", text: "Criar agendamento", onclick: criar })),
+    msg, el("h3", { text: "Agendamentos", style: "margin-top:20px" }), lista);
+}
+
+function resumoParametros(par, p) {
+  const data = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v) ? v.split("-").reverse().join("/") : v;
+  return Object.entries(par).map(([k, v]) => {
+    const c = p.campos.find((x) => x.nome === k);
+    return `${c ? c.rotulo : rotular(k)}: ${v === "hoje" ? "data do dia" : texto(Array.isArray(v) ? v : data(v))}`;
+  }).join(" · ");
+}
+
+async function carregarAgendamentos(p, alvo) {
+  const r = await chamar("/Envios/agendamentos?processo_id=" + encodeURIComponent(p.id));
+  const ags = r.ok ? await r.json() : [];
+  if (!ags.length) return alvo.replaceChildren(el("p", { class: "descricao", text: "Nenhum agendamento." }));
+  const acao = (ag, metodo, corpo) => async () => {
+    if (metodo === "DELETE" && !confirm("Excluir este agendamento?")) return;
+    await chamar("/Envios/agendamentos/" + ag.id, { method: metodo, headers: { "Content-Type": "application/json" }, body: corpo && JSON.stringify(corpo) });
+    carregarAgendamentos(p, alvo);
+  };
+  alvo.replaceChildren(el("table", { class: "lista" },
+    el("tr", {}, ["Situação", "Repetição", "Próxima", "Última", "Parâmetros", "Criado por", ""].map((t) => el("th", { text: t }))),
+    ags.map((ag) => el("tr", {},
+      el("td", {}, el("span", { class: "selo " + (ag.ativo ? "ok" : "pausa"), text: ag.ativo ? "ativo" : "pausado" })),
+      el("td", { text: ag.recorrencia_texto }),
+      el("td", { text: ag.proxima_execucao || "—" }),
+      el("td", {}, ag.ultima_execucao ? [ag.ultima_execucao + " ", el("span", { class: "selo " + (ag.ultimo_sucesso ? "ok" : "erro"), text: ag.ultimo_sucesso ? "ok" : "falhou" })] : "—"),
+      el("td", { text: resumoParametros(ag.parametros, p) }),
+      el("td", { text: ag.criado_por }),
+      el("td", {},
+        el("button", { type: "button", class: "secundario", text: ag.ativo ? "Pausar" : "Reativar", onclick: acao(ag, "PATCH", { ativo: !ag.ativo }) }),
+        el("button", { type: "button", class: "secundario", text: "Excluir", onclick: acao(ag, "DELETE") }))))));
+}
+
+function blocoHistorico(p) {
+  const alvo = el("div");
+  const carregar = async () => {
+    const r = await chamar("/Envios/execucoes?limit=15&processo_id=" + encodeURIComponent(p.id));
+    const ex = r.ok ? await r.json() : [];
+    if (!ex.length) return alvo.replaceChildren(el("p", { class: "descricao", text: "Nenhuma execução ainda." }));
+    alvo.replaceChildren(el("table", { class: "lista" },
+      el("tr", {}, ["Quando", "Origem", "Usuário", "Resultado", "Detalhe"].map((t) => el("th", { text: t }))),
+      ex.map((e) => el("tr", {},
+        el("td", { text: e.inicio }), el("td", { text: e.origem }), el("td", { text: e.usuario }),
+        el("td", {}, el("span", { class: "selo " + (e.sucesso ? "ok" : "erro"), text: e.sucesso ? "ok" : "falhou" })),
+        el("td", {}, e.sucesso && e.resumo ? el("details", {}, el("summary", { text: e.resumo.enviados != null ? `${e.resumo.enviados} arquivo(s)` : "ver" }), renderizar(e.resumo)) : (e.mensagem || ""))))));
+  };
+  carregar();
+  return el("div", { class: "bloco" }, el("h3", { text: "Últimas execuções" }),
+    el("div", { class: "acoes" }, el("button", { type: "button", class: "secundario", text: "Atualizar", onclick: carregar })), alvo);
+}
+
+// Resumo em JSON como tabelas: valores simples numa tabela de duas colunas; objetos de objetos
+// (ex.: uma linha por empresa) numa tabela com uma coluna por chave; o resto, em seção própria.
+const rotular = (k) => k.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+const simples = (v) => v === null || typeof v !== "object" || (Array.isArray(v) && v.every((x) => x === null || typeof x !== "object"));
+const texto = (v) => v === null ? "" : Array.isArray(v) ? v.join(", ") : typeof v === "boolean" ? (v ? "sim" : "não") : String(v);
+function celula(tag, v) { return el(tag, { class: typeof v === "number" ? "num" : "", text: texto(v) }); }
+function renderizar(dado, nivel = 0) {
+  if (simples(dado)) return el("div", { text: texto(dado) });
+  if (Array.isArray(dado)) {
+    const cols = [...new Set(dado.flatMap((x) => Object.keys(x || {})))];
+    return el("table", {}, el("tr", {}, cols.map((c) => el("th", { text: rotular(c) }))),
+      dado.map((x) => el("tr", {}, cols.map((c) => simples(x[c]) ? celula("td", x[c]) : el("td", {}, renderizar(x[c], nivel + 1))))));
+  }
+  const frag = el("div");
+  const planos = Object.entries(dado).filter(([, v]) => simples(v));
+  if (planos.length) frag.append(el("table", {}, planos.map(([k, v]) => el("tr", {}, el("th", { text: rotular(k) }), celula("td", v)))));
+  Object.entries(dado).filter(([, v]) => !simples(v)).forEach(([k, v]) => {
+    frag.append(el("h4", { text: rotular(k) }));
+    const filhos = Array.isArray(v) ? null : Object.values(v);
+    if (filhos && filhos.length && filhos.every((x) => x && typeof x === "object" && !Array.isArray(x) && Object.values(x).every(simples))) {
+      const cols = [...new Set(filhos.flatMap(Object.keys))];
+      frag.append(el("table", {}, el("tr", {}, el("th", { text: "" }), cols.map((c) => el("th", { text: rotular(c) }))),
+        Object.entries(v).map(([chave, x]) => el("tr", {}, el("th", { text: rotular(chave) }), cols.map((c) => celula("td", x[c]))))));
+    } else frag.append(renderizar(v, nivel + 1));
+  });
+  return frag;
+}
+
+function mostrar(resultado, ok, titulo, ...conteudo) {
+  resultado.replaceChildren(el("div", { class: "resultado " + (ok ? "ok" : "erro") }, el("h3", { text: titulo }), ...conteudo));
+}
+
+function nomeDoArquivo(r, p) {
+  const cd = r.headers.get("content-disposition") || "";
+  const m = cd.match(/filename\*=UTF-8''([^;]+)/i) || cd.match(/filename="?([^";]+)"?/i);
+  return m ? decodeURIComponent(m[1]) : p.id + ".csv";
+}
+
+async function executar(p, form, resultado, previa) {
+  let rota = p.rota;
+  const query = new URLSearchParams();
+  const corpo = new FormData();
+  for (const c of p.campos) {
+    if (c.onde === "form") {
+      const arqs = selecionados[c.nome] || [];
+      if (c.obrigatorio && !arqs.length) return mostrar(resultado, false, `Falta o campo "${c.rotulo}".`);
+      arqs.forEach((f) => corpo.append(c.nome, f, f.name));
+      continue;
+    }
+    if (c.tipo === "multiplas") {
+      const marcadas = valoresDe(form, c);
+      if (c.obrigatorio && !marcadas.length) return mostrar(resultado, false, `Marque ao menos uma opção em "${c.rotulo}".`);
+      marcadas.forEach((v) => query.append(c.nome, v));
+      continue;
+    }
+    const ctl = form.querySelector(`[name="${c.nome}"]`);
+    const valor = c.tipo === "booleano" ? String(ctl.checked) : ctl.value;
+    if (c.obrigatorio && valor === "") return mostrar(resultado, false, `Falta o campo "${c.rotulo}".`);
+    if (c.onde === "path") rota = rota.replace(`{${c.nome}}`, encodeURIComponent(valor));
+    else if (valor !== "") query.set(c.nome, valor);
+  }
+  if (p.previa) query.set(p.previa, String(previa));
+  if (p.confirmar) {
+    const ctl = p.confirmar.campo && form.querySelector(`[name="${p.confirmar.campo}"]`);
+    const exige = !p.confirmar.campo || ctl.value === p.confirmar.valor;
+    if (exige && !$("#confirmacao").checked) return mostrar(resultado, false, "Marque a confirmação antes de enviar.");
+  }
+  const botoes = form.querySelectorAll("button");
+  botoes.forEach((b) => (b.disabled = true));
+  mostrar(resultado, true, "Processando…");
+  try {
+    const url = rota + (query.toString() ? "?" + query : "");
+    const r = await chamar(url, { method: p.metodo, body: p.metodo === "GET" ? undefined : corpo });
+    const tipo = r.headers.get("content-type") || "";
+    if (!r.ok) {
+      let detalhe = await r.text();
+      try { const j = JSON.parse(detalhe); detalhe = typeof j.detail === "string" ? j.detail : j.detail?.mensagem || JSON.stringify(j.detail ?? j, null, 2); } catch {}
+      if (p.tarefa) document.querySelector(".bloco:last-child button")?.click();
+      return mostrar(resultado, false, `Erro ${r.status}`, el("pre", { text: detalhe }));
+    }
+    if (tipo.includes("application/json")) {
+      const dado = await r.json();
+      if (p.tarefa) document.querySelector(".bloco:last-child button")?.click();  // atualiza o histórico
+      return mostrar(resultado, true, previa ? "Resumo" : "Concluído", renderizar(dado),
+        el("details", {}, el("summary", { text: "Ver resposta completa" }), el("pre", { text: JSON.stringify(dado, null, 2) })));
+    }
+    const blob = await r.blob();
+    const nome = nomeDoArquivo(r, p);
+    const link = el("a", { href: URL.createObjectURL(blob), download: nome, text: "Baixar " + nome });
+    const linhas = r.headers.get("x-linhas");
+    mostrar(resultado, true, "Arquivo gerado" + (linhas ? ` com ${linhas} linhas` : ""), link);
+    link.click();
+  } catch (e) {
+    if (e.message !== "401") mostrar(resultado, false, "Falha na comunicação com a API.", el("pre", { text: String(e) }));
+  } finally {
+    botoes.forEach((b) => (b.disabled = false));
+  }
+}
+
+iniciar();
+</script>
+</body>
+</html>

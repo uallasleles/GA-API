@@ -16,6 +16,7 @@ RUN uv sync --frozen --no-install-project --no-dev
 COPY main.py ./
 COPY auth ./auth
 COPY admin ./admin
+COPY envios ./envios
 COPY classes ./classes
 COPY routers ./routers
 COPY queries ./queries

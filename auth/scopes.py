@@ -7,5 +7,6 @@ AVAILABLE_SCOPES = {
     "frete:write": "Permissão para atualizar valores da tabela de frete",
     "rhgestor:importar": "Permissão para enviar/validar CSVs ao RHGestor (Sólides) e consultar o histórico de envios",
     "restricao:read": "Permissão para simular restrições de venda (rotina 391) e gerar os scripts, sem gravar",
+    "riscozero:exportar": "Permissão para gerar o arquivo de contas a receber da Risco Zero na Central de envios",
     "admin": "Permissão de administrador",
 }

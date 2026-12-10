@@ -1,4 +1,5 @@
 import logging
+from contextlib import asynccontextmanager
 from dotenv import load_dotenv
 # FastAPI
 from fastapi import Depends, FastAPI
@@ -11,6 +12,10 @@ from auth.docs_auth import require_docs_session
 from auth.docs_auth import router as docs_auth_router
 # Admin
 from admin.router import router as admin_router
+# Central de envios
+from envios import agendador
+from envios.router import router as envios_router
+from auth.database import engine
 # Rotas
 from routers import (
     queries,
@@ -18,7 +23,8 @@ from routers import (
     estoque,
     frete,
     rhgestor,
-    restricoes
+    restricoes,
+    riscozero
 )
 
 # Carregar variáveis de ambiente primeiro
@@ -36,8 +42,17 @@ logging.basicConfig(
 logger = logging.getLogger()
 
 
+@asynccontextmanager
+async def lifespan(_app):
+    tarefa = agendador.iniciar(engine)  # agendamentos da Central de envios
+    yield
+    if tarefa:
+        tarefa.cancel()
+
+
 # Criar aplicação FastAPI
 app = FastAPI(
+    lifespan=lifespan,
     title="Astória API",
     description="API para integração entre sistemas",
     version="1.0.0",
@@ -78,6 +93,8 @@ app.include_router(rhgestor.router)
 app.include_router(restricoes.router)
 app.include_router(queries.router,              prefix=WINTHOR_PREFIX, tags=["Queries"])
 app.include_router(Auth.router,                 prefix="/Auth", tags=["Authentication"])
+app.include_router(riscozero.router)
+app.include_router(envios_router)
 
 # Função principal para execução direta 
 async def main():

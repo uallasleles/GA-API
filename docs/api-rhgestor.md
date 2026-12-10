@@ -8,6 +8,9 @@ Escopo **`rhgestor:importar`** (catálogo em `auth/scopes.py`). Cobre as três r
 
 A documentação `/docs` já fica atrás de login próprio (ver `docs/api-doc-visibilidade.md`); o projeto não filtra operações por escopo, então o Swagger mostra as rotas a quem logar nele, mas só executa com o escopo.
 
+Para uso no dia a dia, as mesmas rotas estão na **Central de envios** (`/Envios`), que aceita vários arquivos
+de uma vez e mostra os resumos em tabelas. Ver `docs/central-de-envios.md`.
+
 ## Credenciais (somente variáveis de ambiente)
 
 | Variável | Uso |
