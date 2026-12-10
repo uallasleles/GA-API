@@ -47,6 +47,7 @@
   .resultado { margin-top: 22px; border-radius: 8px; padding: 14px 16px; }
   .resultado.ok { background: var(--okf); color: var(--ok); }
   .resultado.erro { background: var(--errof); color: var(--erro); }
+  .resultado.aviso { background: var(--aviso); color: #7a5b00; border: 1px solid #e0b000; }
   .resultado h3 { margin: 0 0 8px; font-size: 1rem; }
   .resultado pre { background: #fff; color: var(--texto); padding: 12px; border-radius: 6px; overflow: auto;
                    max-height: 420px; font-size: .82rem; margin: 8px 0 0; }
@@ -362,8 +363,10 @@ function renderizar(dado, nivel = 0) {
   return frag;
 }
 
+// ok: true (verde), false (vermelho) ou "aviso" (amarelo: concluiu, mas há apontamentos a conferir)
 function mostrar(resultado, ok, titulo, ...conteudo) {
-  resultado.replaceChildren(el("div", { class: "resultado " + (ok ? "ok" : "erro") }, el("h3", { text: titulo }), ...conteudo));
+  const classe = ok === "aviso" ? "aviso" : ok ? "ok" : "erro";
+  resultado.replaceChildren(el("div", { class: "resultado " + classe }, el("h3", { text: titulo }), ...conteudo));
 }
 
 function nomeDoArquivo(r, p) {
@@ -417,7 +420,10 @@ async function executar(p, form, resultado, previa) {
     if (tipo.includes("application/json")) {
       const dado = await r.json();
       if (p.tarefa) document.querySelector(".bloco:last-child button")?.click();  // atualiza o histórico
-      return mostrar(resultado, true, previa ? "Resumo" : "Concluído", renderizar(dado),
+      const invalido = dado && (dado.valido === false || dado.sucesso === false);
+      const pendente = dado && dado.pendencias && typeof dado.pendencias === "object" && Object.keys(dado.pendencias).length > 0;
+      const titulo = (previa ? "Resumo" : "Concluído") + (invalido ? ", com apontamentos: confira antes de seguir" : pendente ? ", com pendências" : "");
+      return mostrar(resultado, invalido || pendente ? "aviso" : true, titulo, renderizar(dado),
         el("details", {}, el("summary", { text: "Ver resposta completa" }), el("pre", { text: JSON.stringify(dado, null, 2) })));
     }
     const blob = await r.blob();
