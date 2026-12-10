@@ -1,8 +1,11 @@
 """Conversão das exportações do Fortes para o layout 101 (somente dados fictícios)."""
 import csv
 import io
+import re
+from datetime import datetime
 
 import pytest
+import xlwt
 from openpyxl import Workbook
 
 from classes import rhgestor_csv
@@ -54,6 +57,27 @@ def dependentes(cnpj="12.531.337/0001-04", cpf="000.000.000-00", extras=()):
         wb.active.append(linha)
     saida = io.BytesIO()
     wb.save(saida)
+    return saida.getvalue()
+
+
+def para_xls(xlsx):
+    """Regrava a planilha em .xls como o Fortes salva: datas como data e números como número."""
+    from openpyxl import load_workbook
+    livro, aba = xlwt.Workbook(), None
+    aba = livro.add_sheet("Página1")
+    estilo_data = xlwt.easyxf(num_format_str="dd/mm/yyyy")
+    for i, linha in enumerate(load_workbook(io.BytesIO(xlsx)).active.iter_rows(values_only=True)):
+        for j, v in enumerate(linha):
+            if v is None:
+                continue
+            if isinstance(v, str) and re.fullmatch(r"\d{2}/\d{2}/\d{4}", v):
+                aba.write(i, j, datetime.strptime(v, "%d/%m/%Y"), estilo_data)
+            elif isinstance(v, str) and re.fullmatch(r"\d+,\d+", v):
+                aba.write(i, j, float(v.replace(",", ".")))
+            else:
+                aba.write(i, j, v)
+    saida = io.BytesIO()
+    livro.save(saida)
     return saida.getvalue()
 
 
@@ -111,7 +135,7 @@ def test_codigo_de_horario_vem_da_referencia():
     ([(ARQ, b"a;b\r\n1;2\r\n")], [], "cabeçalho ausente"),
     ([(ARQ, exportacao(NOME="A" + ";" * 5))], [], "campos"),
     ([(ARQ, exportacao()), (ARQ, exportacao())], [], "Dois arquivos"),
-    ([(ARQ, exportacao())], [("d.xlsx", b"nada")], "xlsx"),
+    ([(ARQ, exportacao())], [("d.xlsx", b"nada")], "xls ou .xlsx"),
     ([(ARQ, exportacao())], [("d.xlsx", dependentes(cnpj="02.028.263/0001-00"))], "sem a exportação"),
 ])
 def test_entradas_invalidas(empregados, deps, trecho):
@@ -179,7 +203,7 @@ def test_ferias_pendencias():
 
 @pytest.mark.parametrize("ferias, trecho", [
     ([], "ao menos um"),
-    ([("f.xlsx", b"nada")], "xlsx"),
+    ([("f.xlsx", b"nada")], "xls ou .xlsx"),
     ([("f.xlsx", ferias_xlsx(cnpj="99.999.999/0001-00"))], "desconhecida"),
     ([("a.xlsx", ferias_xlsx()), ("b.xlsx", ferias_xlsx())], "Dois relatórios"),
 ])
@@ -196,3 +220,12 @@ def test_rota_ferias(ctx):  # noqa: F811
     assert cliente.post("/RHGestor/Fortes/Ferias?relatorio=true", files=arquivos).json()["linhas"] == 2
     assert cliente.post("/RHGestor/Fortes/Ferias", files=arquivos[:1]).status_code == 422
     assert chamadas == []
+
+
+def test_dependentes_e_ferias_em_xls_dao_o_mesmo_que_xlsx():
+    assert fortes.ler_dependentes(para_xls(dependentes()), "d.xls") == fortes.ler_dependentes(dependentes(), "d.xlsx")
+    assert fortes.ler_ferias(para_xls(ferias_xlsx()), "f.xls") == fortes.ler_ferias(ferias_xlsx(), "f.xlsx")
+    saida, rel = fortes.montar_ferias([("f.xls", para_xls(ferias_xlsx()))], colaboradores_101())
+    assert rel["linhas"] == 2
+    with pytest.raises(fortes.ErroFortes, match="xls ou .xlsx"):
+        fortes.ler_ferias(b"\xd0\xcf\x11\xe0quebrado", "f.xls")

@@ -112,7 +112,7 @@ class SeparadorFilhos(str, Enum):
 def gerar_do_fortes(
     current_user: Annotated[User, Security(get_current_user, scopes=[SCOPE])],
     empregados: List[UploadFile] = File(..., description="Exportações 'Listagem de Empregados' (.csv), uma por empresa; o nome termina no código, ex.: '- 0065.csv'."),
-    dependentes: Optional[List[UploadFile]] = File(None, description="Relatórios 'Listagem de Dependentes' (.xlsx)."),
+    dependentes: Optional[List[UploadFile]] = File(None, description="Relatórios 'Listagem de Dependentes' (.xls ou .xlsx)."),
     referencia: Optional[UploadFile] = File(None, description="Layout 101 já aceito; dele vem o COD_HORARIO_TRABALHO."),
     separador_filhos: SeparadorFilhos = Query(SeparadorFilhos.barra, description="Separador entre filhos. A Sólides pede '|'."),
     ano_nascimento_filhos: bool = Query(False, description="true envia só o ano em NAS_FILHOS."),
@@ -154,7 +154,7 @@ def gerar_do_fortes(
 @router.post("/Fortes/Ferias", summary="Gera o layout 202 (férias) a partir do relatório 'Férias Previstas' do Fortes (nada é enviado)")
 def gerar_ferias_do_fortes(
     current_user: Annotated[User, Security(get_current_user, scopes=[SCOPE])],
-    ferias: List[UploadFile] = File(..., description="Relatório 'Férias Previstas' (.xlsx), um por empresa."),
+    ferias: List[UploadFile] = File(..., description="Relatório 'Férias Previstas' (.xls ou .xlsx), um por empresa."),
     colaboradores: UploadFile = File(..., description="Layout 101 gerado na mesma data (de lá vêm código, nome, setor e função)."),
     incluir_em_andamento: bool = Query(True, description="false deixa de fora os períodos aquisitivos que ainda não terminaram."),
     relatorio: bool = Query(False, description="true devolve só o resumo e as pendências (empresa/código), sem o arquivo."),

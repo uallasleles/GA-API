@@ -5,7 +5,7 @@ Entradas, uma por empresa:
 * "Listagem de Empregados" exportada pelo botão **Exportar** (CSV ``;``, cp1252,
   primeira linha com o título). O nome do arquivo termina no código da empresa
   no Fortes, ex.: ``Listagem de Empregados - 0065.csv``.
-* "Listagem de Dependentes" salva em **.xlsx** (opcional), para os campos dos filhos.
+* "Listagem de Dependentes" salva em **.xls** ou **.xlsx** (opcional), para os campos dos filhos.
 
 Módulo puro (sem FastAPI, rede ou banco). A saída é um CSV UTF-8 com o
 cabeçalho oficial; códigos, acentos e salários são ajustados em seguida por
@@ -18,6 +18,7 @@ import zipfile
 from datetime import date, datetime
 from typing import Optional
 
+import xlrd
 from openpyxl import load_workbook
 
 from classes import rhgestor_csv as csvlib
@@ -137,17 +138,36 @@ def ler_empregados(conteudo: bytes, nome_arquivo: str) -> list:
     return saida
 
 
-def ler_dependentes(conteudo: bytes, nome_arquivo: str) -> tuple:
-    """Lê a 'Listagem de Dependentes' (.xlsx). Devolve (empresa, {código: [filhos]})."""
+def _texto_xls(celula, datemode: int) -> str:
+    """Valor de uma célula .xls como o .xlsx do Fortes traz: tudo texto, datas dd/mm/aaaa."""
+    if celula.ctype == xlrd.XL_CELL_DATE:
+        return xlrd.xldate.xldate_as_datetime(celula.value, datemode).strftime("%d/%m/%Y")
+    if celula.ctype == xlrd.XL_CELL_NUMBER:
+        numero = celula.value
+        return str(int(numero)) if numero == int(numero) else str(numero).replace(".", ",")
+    return str(celula.value).strip()
+
+
+def _ler_planilha(conteudo: bytes, nome_arquivo: str) -> list:
+    """Abas de um relatório do Fortes salvo em .xls ou .xlsx, como listas de linhas de texto.
+
+    Células vazias viram "" e mantêm a posição das colunas, que é a mesma nos dois formatos.
+    """
     try:
-        planilha = load_workbook(io.BytesIO(conteudo), read_only=True, data_only=True)
-        linhas = [
-            [str(v).strip() for v in linha if v is not None and str(v).strip()]
-            for aba in planilha.worksheets
-            for linha in aba.iter_rows(values_only=True)
-        ]
-    except (zipfile.BadZipFile, KeyError, ValueError, OSError):
-        raise ErroFortes(f"'{nome_arquivo}': não é uma planilha .xlsx válida.")
+        if conteudo[:4] == b"\xd0\xcf\x11\xe0":  # .xls (formato antigo do Excel)
+            livro = xlrd.open_workbook(file_contents=conteudo, logfile=io.StringIO())
+            return [[[_texto_xls(c, livro.datemode) for c in aba.row(i)] for i in range(aba.nrows)]
+                    for aba in livro.sheets()]
+        livro = load_workbook(io.BytesIO(conteudo), read_only=True, data_only=True)
+        return [[["" if v is None else str(v).strip() for v in linha] for linha in aba.iter_rows(values_only=True)]
+                for aba in livro.worksheets]
+    except (zipfile.BadZipFile, xlrd.XLRDError, KeyError, ValueError, OSError):
+        raise ErroFortes(f"'{nome_arquivo}': não é uma planilha .xls ou .xlsx válida.")
+
+
+def ler_dependentes(conteudo: bytes, nome_arquivo: str) -> tuple:
+    """Lê a 'Listagem de Dependentes' (.xls ou .xlsx). Devolve (empresa, {código: [filhos]})."""
+    linhas = [[v for v in linha if v] for aba in _ler_planilha(conteudo, nome_arquivo) for linha in aba]
 
     if not any(l and l[0] == "Listagem de Dependentes" for l in linhas):
         raise ErroFortes(f"'{nome_arquivo}': não é o relatório 'Listagem de Dependentes'.")
@@ -420,22 +440,17 @@ def _numero(valor: str) -> Optional[float]:
 
 
 def ler_ferias(conteudo: bytes, nome_arquivo: str) -> tuple:
-    """Lê o relatório 'Férias Previstas' (Relatórios > Férias > Previsão) salvo em .xlsx.
+    """Lê o relatório 'Férias Previstas' (Relatórios > Férias > Previsão) salvo em .xls ou .xlsx.
 
     Cada empregado ocupa duas linhas: na primeira ficam código, cargo, período,
     dias de direito até a referência e prazo; na segunda, o direito e o que resta.
     Devolve (código da empresa, data de referência, lista de registros).
     """
-    try:
-        planilha = load_workbook(io.BytesIO(conteudo), read_only=True, data_only=True).active
-    except (zipfile.BadZipFile, KeyError, OSError, ValueError):
-        raise ErroFortes(f"'{nome_arquivo}': não é um arquivo .xlsx válido.")
-
     empresa = referencia = None
     registros: list = []
     atual = None
-    for linha in planilha.iter_rows(values_only=True):
-        c = [("" if v is None else str(v).strip()) for v in linha] + [""] * 17
+    for linha in _ler_planilha(conteudo, nome_arquivo)[0]:
+        c = linha + [""] * 17
         texto = " ".join(x for x in c if x)
         if empresa is None and (achado := RE_CNPJ_RAIZ.search(texto)):
             raiz = "".join(achado.groups())
@@ -465,7 +480,7 @@ def ler_ferias(conteudo: bytes, nome_arquivo: str) -> tuple:
 def montar_ferias(ferias: list, colaboradores: bytes, incluir_em_andamento: bool = True) -> tuple:
     """Gera o layout 202 (férias) com os períodos em aberto do Fortes.
 
-    `ferias`: lista de (nome, bytes .xlsx), um por empresa. `colaboradores`: layout 101
+    `ferias`: lista de (nome, bytes .xls ou .xlsx), um por empresa. `colaboradores`: layout 101
     já gerado, de onde vêm código, nome, setor e função (têm de ser os mesmos).
     QTDE_DIAS é o saldo a gozar ("Restam"); períodos sem saldo não entram.
     Devolve (csv, relatorio). Levanta ErroFortes.

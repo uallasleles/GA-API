@@ -60,10 +60,10 @@ Usam só CSV sintético e a Sólides simulada (nenhum envio real).
 | Arquivo | Onde | Cuidados |
 |---|---|---|
 | Empregados (um por empresa) | Empregados > Relatórios (F6) > Listagem de Empregados > **Exportar** | Marcar **todas** as colunas. O nome termina no código da empresa: `... - 0065.csv` |
-| Dependentes (um por empresa) | Relatórios > Empregados > Salário Família/Dependentes > Dependentes > Visualizar > **Salvar** | Período de admissão desde 01/01/1980, formato **.xlsx**, páginas **Tudo** |
+| Dependentes (um por empresa) | Relatórios > Empregados > Salário Família/Dependentes > Dependentes > Visualizar > **Salvar** | Período de admissão desde 01/01/1980, formato **.xls** (prefira; `.xlsx` também é aceito), páginas **Tudo** |
 
-No acesso pelo navegador (RDWeb), salve o `.xlsx` em Documentos no servidor e copie só ele para
-`Unidade Virtual > Downloads`.
+No acesso pelo navegador (RDWeb), o `.xls` pode ser salvo direto em `Unidade Virtual > Downloads`.
+O `.xlsx` precisava ser salvo em Documentos no servidor e copiado depois.
 
 ### 2. Gerar, conferir e enviar
 
@@ -79,7 +79,7 @@ Os dados de vários filhos vão separados por `|` (padrão de `separador_filhos`
 
 | Pendência | O que significa |
 |---|---|
-| `tem_filhos_mas_sem_arquivo_de_dependentes` | Falta o `.xlsx` da empresa; os campos dos filhos saem vazios |
+| `tem_filhos_mas_sem_arquivo_de_dependentes` | Falta o `.xls` da empresa; os campos dos filhos saem vazios |
 | `quantidade_de_filhos_divergente` | O cadastro e o relatório de dependentes não batem |
 | `filho_sem_cpf` | CPF vazio ou zerado no Fortes |
 | `sem_codigo_de_horario` | Jornada que não está na referência |
@@ -98,8 +98,8 @@ Os dados de vários filhos vão separados por `|` (padrão de `separador_filhos`
 `POST /RHGestor/Fortes/Ferias` (escopo `rhgestor:importar`). Não grava no banco nem envia à Sólides.
 
 * **Exportar:** Relatórios > Férias > **Previsão** (Referência = data do envio, Nº de meses limite = 11,
-  "Não" na pergunta do período concessivo) > Imprimir > **Salvar** em `.xlsx`, um arquivo por empresa.
-* **Enviar à rota:** os `.xlsx` em `ferias` e o layout 101 gerado na mesma data em `colaboradores`
+  "Não" na pergunta do período concessivo) > Imprimir > **Salvar** em `.xls` (ou `.xlsx`), um arquivo por empresa.
+* **Enviar à rota:** os arquivos em `ferias` e o layout 101 gerado na mesma data em `colaboradores`
   (de lá vêm código, nome, setor e função, que precisam ser iguais aos do layout 101).
 * **Regras:** uma linha por período em aberto; `SEQUENCIA` é o ano de início do período; `QTDE_DIAS` é o saldo
   a gozar (`Restam`), e períodos sem saldo não entram; `PRAZO_DE_GOZO` é a data limite. `SETOR` usa
