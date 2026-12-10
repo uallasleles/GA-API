@@ -110,3 +110,35 @@ Os dados de vários filhos vão separados por `|` (padrão de `separador_filhos`
 * `incluir_em_andamento=false` deixa de fora os períodos aquisitivos que ainda não terminaram.
 * **Pendências:** `periodo_vencido` (data limite anterior à referência), `colaborador_fora_do_layout_101`
   (admitido depois da exportação de empregados; exporte tudo no mesmo dia) e `saldo_nao_inteiro`.
+
+## Recebimento da contabilidade (`/Solides/api`)
+
+Router `routers/solides_recebimento.py`. A contabilidade, que enviava direto à Sólides, aponta a integração
+para a GA-API trocando **só o endereço base e a credencial**; o formato dos pedidos é o mesmo da Sólides.
+Nada é repassado à Sólides: o arquivo fica guardado para o RH tratar, validar e enviar pela Central de envios.
+
+| | Sólides | GA-API |
+|---|---|---|
+| Endereço base | `https://apisecure.rhgestor.com.br` | `https://gaapi.grupoastoria.com.br/Solides` |
+| Autenticação | `POST /api/auth` `{"email", "key"}` | igual; `email` = usuário da GA-API (ou o e-mail cadastrado nele), `key` = senha |
+| Envio | `POST /api/fileimport`, Bearer, multipart `layout` + `file` | igual |
+| Resposta | `{"Status", "Message", "Data"}` | igual; `Data.Protocolo` é o número do recebimento |
+
+* **Acesso:** escopo **`rhgestor:receber`**, que só deixa entregar arquivos (não lê nada, não envia à Sólides).
+  Crie em `/admin` um papel só com ele e um usuário para a contabilidade. Usuários sem esse escopo não recebem token.
+* **Aceita sempre:** qualquer código de layout e qualquer conteúdo (CSV ou não), até 25 MB. Os problemas do
+  arquivo ficam para o RH; o remetente só vê erro se o arquivo vier vazio, sem layout ou sem token válido.
+* **Registro:** tabela `rhgestor_recebido` (migração `0006`): data, usuário, layout, arquivo, tamanho, linhas,
+  SHA-256 e `duplicado_de` (mesmo conteúdo já recebido antes).
+* **Retenção:** depois de `RHGESTOR_RECEBIDOS_DIAS` dias (padrão 90) o conteúdo é apagado e só o registro fica.
+* **Na Central de envios:** "Arquivos recebidos da contabilidade" (escopo `rhgestor:importar`) lista os
+  recebimentos e baixa cada arquivo (`GET /RHGestor/Recebidos` e `GET /RHGestor/Recebidos/{id}/arquivo`).
+
+Teste rápido (troque usuário e senha):
+
+```bash
+TOKEN=$(curl -s -X POST https://gaapi.grupoastoria.com.br/Solides/api/auth \
+  -H 'Content-Type: application/json' -d '{"email":"USUARIO","key":"SENHA"}' | jq -r .Data.Token)
+curl -s -X POST https://gaapi.grupoastoria.com.br/Solides/api/fileimport \
+  -H "Authorization: Bearer $TOKEN" -F layout=101 -F file=@colaboradores.csv
+```

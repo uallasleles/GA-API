@@ -22,6 +22,9 @@ Campos de um processo:
 Campos ``data`` aceitam ``padrao="hoje"``: a página mostra a data do dia e, num agendamento,
 grava "hoje", resolvido na data de cada execução.
 * ``botao``: texto do botão principal.
+* ``lista`` (opcional): em vez de formulário, a página mostra a tabela devolvida pela rota (GET),
+  com as ``colunas`` [(chave, rótulo)] e um botão para baixar cada item em ``baixar`` ({id} na rota),
+  quando o item tem ``disponivel`` verdadeiro.
 """
 
 TIPOS = {"arquivos", "arquivo", "opcoes", "multiplas", "booleano", "data", "numero", "texto"}
@@ -45,6 +48,23 @@ LAYOUTS_SOLIDES = [("colaboradores", "Colaboradores (101)"), ("ferias", "Férias
                    ("atestados", "Atestados"), ("financeiro", "Financeiro")]
 
 PROCESSOS = [
+    {
+        "id": "solides-recebidos",
+        "area": "Sólides (RH Gestor)",
+        "titulo": "Arquivos recebidos da contabilidade",
+        "descricao": "Arquivos que a contabilidade entregou pela integração (no lugar de enviar direto à Sólides). "
+                     "Baixe, trate e valide aqui na Central antes de enviar.",
+        "escopo": "rhgestor:importar",
+        "metodo": "GET",
+        "rota": "/RHGestor/Recebidos",
+        "lista": {
+            "baixar": "/RHGestor/Recebidos/{id}/arquivo",
+            "colunas": [("id", "Protocolo"), ("recebido_em", "Recebido em"), ("layout", "Layout"),
+                        ("arquivo", "Arquivo"), ("linhas", "Linhas"), ("tamanho_kb", "KB"),
+                        ("usuario", "Enviado por"), ("repetido", "Repetido")],
+        },
+        "campos": [],
+    },
     {
         "id": "solides-colaboradores",
         "area": "Sólides (RH Gestor)",

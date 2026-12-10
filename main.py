@@ -24,7 +24,8 @@ from routers import (
     frete,
     rhgestor,
     restricoes,
-    riscozero
+    riscozero,
+    solides_recebimento
 )
 
 # Carregar variáveis de ambiente primeiro
@@ -94,6 +95,7 @@ app.include_router(restricoes.router)
 app.include_router(queries.router,              prefix=WINTHOR_PREFIX, tags=["Queries"])
 app.include_router(Auth.router,                 prefix="/Auth", tags=["Authentication"])
 app.include_router(riscozero.router)
+app.include_router(solides_recebimento.router)
 app.include_router(envios_router)
 
 # Função principal para execução direta 

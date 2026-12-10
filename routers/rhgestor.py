@@ -1,8 +1,10 @@
 import logging
 import os
-from datetime import date
+from datetime import date, datetime, timezone
 from enum import Enum
 from typing import Annotated, List, Optional
+from urllib.parse import quote
+from classes.riscozero import BRASILIA_TZ
 
 import requests
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Security, UploadFile, status
@@ -11,9 +13,10 @@ from sqlmodel import Session, select
 
 from auth.Auth import User, get_current_user
 from auth.database import get_session
-from auth.models.rhgestor import RHGestorEnvioDB
+from auth.models.rhgestor import RHGestorEnvioDB, RHGestorRecebidoDB
 from classes import rhgestor_csv as csvlib
 from classes import rhgestor_fortes as fortes
+from routers import solides_recebimento as recebimento
 
 logger = logging.getLogger(__name__)
 
@@ -335,3 +338,62 @@ def historico(
         }
         for r in session.exec(consulta).all()
     ]
+
+
+# ---------------------------------------------------------------- recebidos da contabilidade
+
+def _brasilia(momento: Optional[datetime]) -> Optional[str]:
+    if momento is None:
+        return None
+    if momento.tzinfo is None:  # SQLite devolve sem fuso; o valor gravado é UTC
+        momento = momento.replace(tzinfo=timezone.utc)
+    return momento.astimezone(BRASILIA_TZ).strftime("%d/%m/%Y %H:%M")
+
+
+@router.get("/Recebidos", summary="Arquivos recebidos da contabilidade em /Solides/api/fileimport")
+def recebidos(
+    current_user: Annotated[User, Security(get_current_user, scopes=[SCOPE])],
+    session: Annotated[Session, Depends(get_session)],
+    limit: int = Query(50, ge=1, le=500),
+):
+    """Mais recentes primeiro. `disponivel` é falso quando o conteúdo já passou do prazo de retenção."""
+    recebimento.apagar_vencidos(session)
+    consulta = select(RHGestorRecebidoDB).order_by(RHGestorRecebidoDB.id.desc()).limit(limit)
+    return [
+        {
+            "id": r.id,
+            "recebido_em": _brasilia(r.criado_em),
+            "usuario": r.usuario,
+            "layout": f"{r.layout} ({r.codigo_layout})" if r.layout else r.codigo_layout,
+            "arquivo": r.arquivo,
+            "tamanho_kb": round(r.tamanho_bytes / 1024, 1),
+            "linhas": r.linhas,
+            "repetido": f"igual ao {r.duplicado_de}" if r.duplicado_de else "",
+            "disponivel": r.conteudo is not None,
+        }
+        for r in session.exec(consulta).all()
+    ]
+
+
+@router.get("/Recebidos/{recebido_id}/arquivo", summary="Baixa um arquivo recebido da contabilidade")
+def baixar_recebido(
+    recebido_id: int,
+    current_user: Annotated[User, Security(get_current_user, scopes=[SCOPE])],
+    session: Annotated[Session, Depends(get_session)],
+):
+    r = session.get(RHGestorRecebidoDB, recebido_id)
+    if r is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Arquivo não encontrado.")
+    if r.conteudo is None:
+        raise HTTPException(status_code=status.HTTP_410_GONE, detail="O conteúdo deste arquivo já foi apagado (prazo de retenção).")
+    nome = f"{r.id}_{r.arquivo}"
+    logger.info("RHGestor recebido id=%s baixado por %s", r.id, current_user.username)
+    return Response(
+        content=r.conteudo,
+        media_type="application/octet-stream",
+        headers={
+            "Content-Disposition": f"attachment; filename=\"recebido_{r.id}\"; filename*=UTF-8''{quote(nome)}",
+            "Cache-Control": "no-store",
+            "X-Linhas": str(r.linhas) if r.linhas is not None else "",
+        },
+    )

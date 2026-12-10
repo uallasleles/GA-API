@@ -201,6 +201,7 @@ function controle(c) {
 function abrir(p) {
   history.replaceState(null, "", "#" + p.id);
   document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("ativo", b.dataset.id === p.id));
+  if (p.lista) return abrirLista(p);
   const form = el("form", { novalidate: true });
   p.campos.forEach((c) => {
     const rotulo = el("label", { for: "c-" + c.nome, class: c.obrigatorio ? "obrig" : "", text: c.rotulo });
@@ -229,6 +230,42 @@ function abrir(p) {
   form.append(acoes);
   $("#painel").replaceChildren(el("h2", { text: p.titulo }), el("p", { class: "descricao", text: p.descricao }), form, resultado);
   if (p.tarefa) $("#painel").append(blocoAgendamento(p, form), blocoHistorico(p));
+}
+
+// ---------------------------------------------------------------- listas (ex.: recebidos)
+
+function abrirLista(p) {
+  const alvo = el("div");
+  const msg = el("div");
+  const baixar = (item) => async () => {
+    try {
+      const r = await chamar(p.lista.baixar.replace("{id}", encodeURIComponent(item.id)));
+      if (!r.ok) {
+        let d = await r.text(); try { d = JSON.parse(d).detail || d; } catch {}
+        return mostrar(msg, false, "Não foi possível baixar", el("pre", { text: d }));
+      }
+      const link = el("a", { href: URL.createObjectURL(await r.blob()), download: nomeDoArquivo(r, p) });
+      link.click();
+    } catch (e) { if (e.message !== "401") mostrar(msg, false, "Falha na comunicação com a API.", el("pre", { text: String(e) })); }
+  };
+  const carregar = async () => {
+    let r;
+    try { r = await chamar(p.rota); } catch { return; }
+    if (!r.ok) return mostrar(msg, false, `Erro ${r.status} ao carregar a lista.`);
+    const itens = await r.json();
+    if (!itens.length) return alvo.replaceChildren(el("p", { class: "descricao", text: "Nenhum arquivo recebido ainda." }));
+    alvo.replaceChildren(el("table", { class: "lista" },
+      el("tr", {}, p.lista.colunas.map(([, rotulo]) => el("th", { text: rotulo })), el("th", { text: "" })),
+      itens.map((item) => el("tr", {},
+        p.lista.colunas.map(([chave]) => celula("td", item[chave])),
+        el("td", {}, item.disponivel
+          ? el("button", { type: "button", class: "secundario", text: "Baixar", onclick: baixar(item) })
+          : el("span", { class: "selo pausa", text: "apagado" }))))));
+  };
+  carregar();
+  $("#painel").replaceChildren(el("h2", { text: p.titulo }), el("p", { class: "descricao", text: p.descricao }),
+    el("div", { class: "acoes" }, el("button", { type: "button", class: "secundario", text: "Atualizar", onclick: carregar })),
+    msg, alvo);
 }
 
 // ---------------------------------------------------------------- agendamentos

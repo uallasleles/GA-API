@@ -28,7 +28,7 @@ def cliente(escopos):
 
 @pytest.mark.parametrize("escopos, ids", [
     ([], []),
-    (["rhgestor:importar"], ["solides-colaboradores", "solides-ferias", "solides-validar", "solides-enviar"]),
+    (["rhgestor:importar"], ["solides-recebidos", "solides-colaboradores", "solides-ferias", "solides-validar", "solides-enviar"]),
     (["riscozero:exportar"], ["riscozero-enviar", "riscozero-contas-a-receber"]),
     (["admin"], [p["id"] for p in catalogo.PROCESSOS]),
 ])
