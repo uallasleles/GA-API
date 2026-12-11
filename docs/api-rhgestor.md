@@ -142,3 +142,36 @@ TOKEN=$(curl -s -X POST https://gaapi.grupoastoria.com.br/Solides/api/auth \
 curl -s -X POST https://gaapi.grupoastoria.com.br/Solides/api/fileimport \
   -H "Authorization: Bearer $TOKEN" -F layout=101 -F file=@colaboradores.csv
 ```
+
+## Preparo automático dos recebidos (modo assistido)
+
+O agendador da API junta os arquivos que a contabilidade entregou e monta um arquivo por layout,
+já convertido e validado (`routers/rhgestor_preparo.py`, regras em `classes/rhgestor_auto.py`).
+
+* **Quando:** `RHGESTOR_PREPARO_ESPERA_MIN` minutos (padrão 30) depois do último arquivo recebido,
+  para dar tempo de chegarem os das 6 empresas. Na Central, "Preparar agora" não espera.
+* **O que reconhece:**
+  * arquivos já no layout da Sólides (101, 202, 303, 404), pelo cabeçalho. Vários do mesmo layout viram um só;
+    no 101, o mesmo CODIGO fica com a versão mais nova. Códigos de até 7 dígitos recebem o prefixo da empresa
+    (mesma conversão do `converter=true`);
+  * relatórios do Fortes: Listagem de Empregados (.csv, nome terminando no código da empresa),
+    Listagem de Dependentes e Férias Previstas (.xls/.xlsx). As férias usam o 101 do mesmo lote ou o último preparado;
+  * o resto fica como "Formato não reconhecido", para ajustarmos a regra.
+* **Situações:** pronto, bloqueado (erro grave de validação ou pendência que impede o envio), repetido (igual a um já
+  enviado; a Sólides descartaria), não reconhecido, enviado, substituído (chegou um mais novo do mesmo layout), descartado.
+* **Envio:** por padrão só com o clique na Central ("Arquivos preparados para a Sólides"), colaboradores antes de férias.
+  `RHGESTOR_ENVIO_AUTOMATICO=teste` ou `producao` envia sozinho os prontos (uma tentativa automática por arquivo).
+  Ligar só depois de alguns ciclos conferidos.
+* **Retenção:** o conteúdo dos preparados segue o mesmo prazo dos recebidos (`RHGESTOR_RECEBIDOS_DIAS`).
+
+| Rota | O que faz |
+|---|---|
+| `GET /RHGestor/Preparados` | lista os preparados |
+| `GET /RHGestor/Preparados/{id}` | detalhe com a validação e as pendências |
+| `GET /RHGestor/Preparados/{id}/arquivo` | baixa o CSV |
+| `POST /RHGestor/Preparar` | prepara agora o que estiver pendente |
+| `POST /RHGestor/Preparados/{id}/Enviar?ambiente=teste\|producao` | envia um pronto (grava no histórico) |
+| `POST /RHGestor/Preparados/{id}/Descartar` | descarta |
+
+Todas pedem o escopo `rhgestor:importar`. O que ainda não existe: tratamento do financeiro (404) fora do layout
+da Sólides e de qualquer formato próprio da contabilidade; ajustar quando chegarem os primeiros arquivos.

@@ -25,7 +25,8 @@ from routers import (
     rhgestor,
     restricoes,
     riscozero,
-    solides_recebimento
+    solides_recebimento,
+    rhgestor_preparo,
 )
 
 # Carregar variáveis de ambiente primeiro
@@ -96,6 +97,7 @@ app.include_router(queries.router,              prefix=WINTHOR_PREFIX, tags=["Qu
 app.include_router(Auth.router,                 prefix="/Auth", tags=["Authentication"])
 app.include_router(riscozero.router)
 app.include_router(solides_recebimento.router)
+app.include_router(rhgestor_preparo.router)
 app.include_router(envios_router)
 
 # Função principal para execução direta 

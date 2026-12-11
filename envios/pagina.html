@@ -74,6 +74,7 @@
   .login button { width: 100%; }
   .msg { color: var(--erro); font-size: .88rem; min-height: 1.2em; margin: 0 0 8px; }
   .oculto { display: none !important; }
+  td.acoes-item { white-space: nowrap; } td.acoes-item button { margin: 0 4px 4px 0; }
 </style>
 </head>
 <body>
@@ -237,35 +238,57 @@ function abrir(p) {
 function abrirLista(p) {
   const alvo = el("div");
   const msg = el("div");
+  const preencher = (modelo, item) => modelo.replace(/\{(\w+)\}/g, (_, k) => item[k] ?? "");
+  const erroDe = async (r) => { let d = await r.text(); try { d = JSON.parse(d).detail || d; } catch {} return typeof d === "string" ? d : JSON.stringify(d, null, 2); };
   const baixar = (item) => async () => {
     try {
       const r = await chamar(p.lista.baixar.replace("{id}", encodeURIComponent(item.id)));
-      if (!r.ok) {
-        let d = await r.text(); try { d = JSON.parse(d).detail || d; } catch {}
-        return mostrar(msg, false, "Não foi possível baixar", el("pre", { text: d }));
-      }
+      if (!r.ok) return mostrar(msg, false, "Não foi possível baixar", el("pre", { text: await erroDe(r) }));
       const link = el("a", { href: URL.createObjectURL(await r.blob()), download: nomeDoArquivo(r, p) });
       link.click();
     } catch (e) { if (e.message !== "401") mostrar(msg, false, "Falha na comunicação com a API.", el("pre", { text: String(e) })); }
+  };
+  const acionar = (acao, item, botao) => async () => {
+    if (acao.confirmar && !confirm(preencher(acao.confirmar, item))) return;
+    botao.disabled = true;
+    try {
+      const r = await chamar(preencher(acao.rota, item), { method: "POST" });
+      if (!r.ok) mostrar(msg, false, `${acao.rotulo}: não concluído (${r.status})`, el("pre", { text: await erroDe(r) }));
+      else { const d = await r.json(); mostrar(msg, true, `${acao.rotulo}: concluído`, renderizar(d.mensagem ? d.mensagem : d)); }
+      carregar();
+    } catch (e) { if (e.message !== "401") mostrar(msg, false, "Falha na comunicação com a API.", el("pre", { text: String(e) })); }
+    finally { botao.disabled = false; }
+  };
+  const botoesDoItem = (item) => {
+    const td = el("td", { class: "acoes-item" });
+    td.append(item.disponivel
+      ? el("button", { type: "button", class: "secundario", text: "Baixar", onclick: baixar(item) })
+      : el("span", { class: "selo pausa", text: "sem arquivo" }));
+    (p.lista.acoes || []).filter((a) => !a.se || item[a.se]).forEach((a) => {
+      const b = el("button", { type: "button", class: "secundario", text: a.rotulo });
+      b.onclick = acionar(a, item, b);
+      td.append(b);
+    });
+    return td;
   };
   const carregar = async () => {
     let r;
     try { r = await chamar(p.rota); } catch { return; }
     if (!r.ok) return mostrar(msg, false, `Erro ${r.status} ao carregar a lista.`);
     const itens = await r.json();
-    if (!itens.length) return alvo.replaceChildren(el("p", { class: "descricao", text: "Nenhum arquivo recebido ainda." }));
+    if (!itens.length) return alvo.replaceChildren(el("p", { class: "descricao", text: p.lista.vazio || "Nenhum arquivo recebido ainda." }));
     alvo.replaceChildren(el("table", { class: "lista" },
       el("tr", {}, p.lista.colunas.map(([, rotulo]) => el("th", { text: rotulo })), el("th", { text: "" })),
-      itens.map((item) => el("tr", {},
-        p.lista.colunas.map(([chave]) => celula("td", item[chave])),
-        el("td", {}, item.disponivel
-          ? el("button", { type: "button", class: "secundario", text: "Baixar", onclick: baixar(item) })
-          : el("span", { class: "selo pausa", text: "apagado" }))))));
+      itens.map((item) => el("tr", {}, p.lista.colunas.map(([chave]) => celula("td", item[chave])), botoesDoItem(item)))));
   };
   carregar();
-  $("#painel").replaceChildren(el("h2", { text: p.titulo }), el("p", { class: "descricao", text: p.descricao }),
-    el("div", { class: "acoes" }, el("button", { type: "button", class: "secundario", text: "Atualizar", onclick: carregar })),
-    msg, alvo);
+  const topo = el("div", { class: "acoes" }, el("button", { type: "button", class: "secundario", text: "Atualizar", onclick: carregar }));
+  (p.lista.botoes || []).forEach((bt) => {
+    const b = el("button", { type: "button", text: bt.rotulo, title: bt.ajuda || "" });
+    b.onclick = acionar({ rotulo: bt.rotulo, rota: bt.rota }, {}, b);
+    topo.append(b);
+  });
+  $("#painel").replaceChildren(el("h2", { text: p.titulo }), el("p", { class: "descricao", text: p.descricao }), topo, msg, alvo);
 }
 
 // ---------------------------------------------------------------- agendamentos

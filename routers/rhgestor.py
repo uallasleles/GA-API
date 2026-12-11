@@ -43,18 +43,28 @@ class Ambiente(str, Enum):
     producao = "producao"
 
 
-def _credenciais(ambiente: Ambiente) -> tuple:
-    """Lê e-mail/chave do ambiente (somente variáveis de ambiente)."""
-    sufixo = ambiente.value.upper()
+class ErroCredencial(Exception):
+    """Credencial do ambiente não configurada no servidor."""
+
+
+def credenciais(ambiente: str) -> tuple:
+    """Lê e-mail/chave do ambiente (somente variáveis de ambiente). Levanta ErroCredencial."""
+    sufixo = ambiente.upper()
     email = os.getenv(f"RHGESTOR_EMAIL_{sufixo}", "").strip()
     chave = os.getenv(f"RHGESTOR_KEY_{sufixo}", "").strip()
     if not email or not chave:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Credencial do ambiente '{ambiente.value}' não configurada no servidor "
-                   f"(RHGESTOR_EMAIL_{sufixo} / RHGESTOR_KEY_{sufixo}).",
+        raise ErroCredencial(
+            f"Credencial do ambiente '{ambiente}' não configurada no servidor "
+            f"(RHGESTOR_EMAIL_{sufixo} / RHGESTOR_KEY_{sufixo})."
         )
     return email, chave
+
+
+def _credenciais(ambiente: Ambiente) -> tuple:
+    try:
+        return credenciais(ambiente.value)
+    except ErroCredencial as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
 
 
 def _base_url() -> str:
@@ -188,40 +198,24 @@ def gerar_ferias_do_fortes(
     )
 
 
-@router.post("/Importar/{layout}", summary="Envia um CSV à API da Sólides (RHGestor)")
-def importar_csv(
-    current_user: Annotated[User, Security(get_current_user, scopes=[SCOPE])],
-    session: Annotated[Session, Depends(get_session)],
-    layout: Layout,
-    file: UploadFile = File(..., description="Arquivo .csv a enviar, repassado sem alteração (exceto com converter=true)."),
-    ambiente: Ambiente = Query(Ambiente.teste, description="'teste' (padrão) ou 'producao' (só se a credencial de produção estiver configurada)."),
-    converter: bool = Query(False, description="Só colaboradores (101): aplica as conversões (CODIGO, acentos, salários) antes de enviar. Padrão: desligado."),
-):
-    """
-    Autentica na Sólides com a credencial do ambiente escolhido (variáveis de
-    ambiente do servidor) e envia o arquivo em `POST /api/fileimport`.
-    A resposta da Sólides não traz contagem de linhas nem erros por linha:
-    use antes `POST /RHGestor/Validar/{layout}`. Cada envio é gravado em
-    `GET /RHGestor/Historico`.
-    """
-    codigo_layout = csvlib.LAYOUTS[layout.value][0]
-    email, chave = _credenciais(ambiente)  # falha cedo, antes de ler o arquivo
-    conteudo = _ler_arquivo(file)
-    nome = os.path.basename(file.filename or "arquivo.csv")
+def enviar_conteudo(session: Session, usuario: str, layout: str, conteudo: bytes, nome: str, ambiente: str,
+                    convertido: bool = False, credencial: Optional[tuple] = None) -> tuple:
+    """Autentica na Sólides, envia o arquivo em `/api/fileimport` e grava o histórico.
 
-    alteracoes = None
-    if converter:
-        conteudo, alteracoes = _converter(layout, conteudo)
-
+    Devolve (corpo, sucesso). Levanta ErroCredencial se o ambiente não estiver configurado.
+    Usado pela rota `Importar` e pelo envio dos arquivos preparados da contabilidade.
+    """
+    codigo_layout = csvlib.LAYOUTS[layout][0]
+    email, chave = credencial or credenciais(ambiente)
     registro = RHGestorEnvioDB(
-        usuario=current_user.username,
-        layout=layout.value,
+        usuario=usuario,
+        layout=layout,
         codigo_layout=codigo_layout,
-        ambiente=ambiente.value,
+        ambiente=ambiente,
         arquivo=nome,
         tamanho_bytes=len(conteudo),
         linhas=csvlib.contar_linhas(conteudo),
-        convertido=converter,
+        convertido=convertido,
     )
 
     http_status: Optional[int] = None
@@ -249,7 +243,7 @@ def importar_csv(
             mensagem = (
                 f"Falha na autenticação na API da Sólides (HTTP {auth.status_code}"
                 + (f": {detalhe}" if detalhe else ", sem mensagem")
-                + f"; ambiente {ambiente.value}). Verifique e-mail e chave configurados."
+                + f"; ambiente {ambiente}). Verifique e-mail e chave configurados."
             )
             resposta = {"mensagem": mensagem}
         else:
@@ -282,13 +276,13 @@ def importar_csv(
     session.add(registro)
     session.commit()
     session.refresh(registro)
-    logger.info("RHGestor envio id=%s usuario=%s layout=%s ambiente=%s sucesso=%s", registro.id, registro.usuario, layout.value, ambiente.value, sucesso)
+    logger.info("RHGestor envio id=%s usuario=%s layout=%s ambiente=%s sucesso=%s", registro.id, registro.usuario, layout, ambiente, sucesso)
 
     corpo = {
         "id_historico": registro.id,
         "sucesso": sucesso,
-        "ambiente": ambiente.value,
-        "layout": layout.value,
+        "ambiente": ambiente,
+        "layout": layout,
         "codigo_layout": codigo_layout,
         "arquivo": nome,
         "tamanho_bytes": registro.tamanho_bytes,
@@ -296,6 +290,35 @@ def importar_csv(
         "http_status_solides": http_status,
         "resposta_solides": resposta,
     }
+    return corpo, sucesso
+
+
+@router.post("/Importar/{layout}", summary="Envia um CSV à API da Sólides (RHGestor)")
+def importar_csv(
+    current_user: Annotated[User, Security(get_current_user, scopes=[SCOPE])],
+    session: Annotated[Session, Depends(get_session)],
+    layout: Layout,
+    file: UploadFile = File(..., description="Arquivo .csv a enviar, repassado sem alteração (exceto com converter=true)."),
+    ambiente: Ambiente = Query(Ambiente.teste, description="'teste' (padrão) ou 'producao' (só se a credencial de produção estiver configurada)."),
+    converter: bool = Query(False, description="Só colaboradores (101): aplica as conversões (CODIGO, acentos, salários) antes de enviar. Padrão: desligado."),
+):
+    """
+    Autentica na Sólides com a credencial do ambiente escolhido (variáveis de
+    ambiente do servidor) e envia o arquivo em `POST /api/fileimport`.
+    A resposta da Sólides não traz contagem de linhas nem erros por linha:
+    use antes `POST /RHGestor/Validar/{layout}`. Cada envio é gravado em
+    `GET /RHGestor/Historico`.
+    """
+    email, chave = _credenciais(ambiente)  # falha cedo, antes de ler o arquivo
+    conteudo = _ler_arquivo(file)
+    nome = os.path.basename(file.filename or "arquivo.csv")
+
+    alteracoes = None
+    if converter:
+        conteudo, alteracoes = _converter(layout, conteudo)
+
+    corpo, sucesso = enviar_conteudo(session, current_user.username, layout.value, conteudo, nome,
+                                     ambiente.value, convertido=converter, credencial=(email, chave))
     if alteracoes is not None:
         corpo["conversao"] = {"aplicada": True, "alteracoes": alteracoes}
     return JSONResponse(content=corpo, status_code=status.HTTP_200_OK if sucesso else status.HTTP_502_BAD_GATEWAY)

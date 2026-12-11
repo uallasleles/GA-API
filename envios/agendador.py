@@ -1,4 +1,5 @@
-"""Agendador da Central de envios: a cada minuto roda os agendamentos vencidos.
+"""Agendador da Central de envios: a cada minuto roda os agendamentos vencidos
+e prepara os arquivos recebidos da contabilidade (routers/rhgestor_preparo.py).
 
 Roda dentro do processo da API (o serviço tem uma réplica só). Cada agendamento é "reservado"
 (próxima data já avançada e gravada) antes de executar, para não rodar duas vezes.
@@ -63,12 +64,22 @@ def processar_pendentes(engine, agora: datetime = None, tarefas: dict = None) ->
     return rodados
 
 
+def preparar_recebidos(engine) -> dict:
+    """Prepara os arquivos que a contabilidade entregou (e envia, se o envio automático estiver ligado)."""
+    from routers import rhgestor_preparo  # import tardio: evita ciclo com as rotas
+    return rhgestor_preparo.ciclo(engine)
+
+
 async def laco(engine):
     while True:
         try:
             await asyncio.to_thread(processar_pendentes, engine)
         except Exception:  # noqa: BLE001 - o laço não pode morrer
             logger.exception("Falha no agendador da Central de envios")
+        try:
+            await asyncio.to_thread(preparar_recebidos, engine)
+        except Exception:  # noqa: BLE001
+            logger.exception("Falha no preparo dos arquivos da contabilidade")
         await asyncio.sleep(INTERVALO)
 
 

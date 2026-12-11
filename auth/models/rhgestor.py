@@ -50,3 +50,37 @@ class RHGestorRecebidoDB(SQLModel, table=True):
     duplicado_de: Optional[int] = None  # id do primeiro recebimento com o mesmo conteúdo
     conteudo: Optional[bytes] = Field(default=None, sa_column=Column(LargeBinary))
     conteudo_apagado_em: Optional[datetime] = Field(default=None, sa_column=Column(DateTime(timezone=True)))
+    tipo: Optional[str] = None  # como o arquivo foi reconhecido no preparo (ex.: solides:colaboradores)
+    preparado_em: Optional[datetime] = Field(default=None, sa_column=Column(DateTime(timezone=True), index=True))
+
+
+class RHGestorPreparadoDB(SQLModel, table=True):
+    """Arquivo no layout da Sólides montado a partir dos recebidos da contabilidade.
+
+    ``situacao``: pronto | bloqueado | repetido | nao_reconhecido | enviado | substituido | descartado.
+    """
+    __tablename__ = "rhgestor_preparado"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    criado_em: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(DateTime(timezone=True), nullable=False, index=True),
+    )
+    preparado_por: str
+    layout: str  # colaboradores | ferias | atestados | financeiro | desconhecido
+    origem: str  # solides | fortes | desconhecido
+    recebidos: str = "[]"  # ids dos recebidos usados, em JSON
+    arquivo: str
+    conteudo: Optional[bytes] = Field(default=None, sa_column=Column(LargeBinary))
+    tamanho_bytes: int = 0
+    linhas: Optional[int] = None
+    sha256: Optional[str] = Field(default=None, index=True)
+    situacao: str = Field(index=True)
+    mensagem: Optional[str] = Field(default=None, sa_column=Column(Text))
+    resumo: Optional[str] = Field(default=None, sa_column=Column(Text))  # JSON
+    tentativas: int = 0
+    envio_id: Optional[int] = None  # rhgestor_envio.id do envio que deu certo
+    ambiente: Optional[str] = None
+    enviado_em: Optional[datetime] = Field(default=None, sa_column=Column(DateTime(timezone=True)))
+    enviado_por: Optional[str] = None
+    conteudo_apagado_em: Optional[datetime] = Field(default=None, sa_column=Column(DateTime(timezone=True)))

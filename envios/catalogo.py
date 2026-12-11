@@ -66,6 +66,33 @@ PROCESSOS = [
         "campos": [],
     },
     {
+        "id": "solides-preparados",
+        "area": "Sólides (RH Gestor)",
+        "titulo": "Arquivos preparados para a Sólides",
+        "descricao": "Os arquivos da contabilidade, já juntados, convertidos e validados (o sistema prepara sozinho "
+                     "30 minutos depois do último recebido). Confira e envie; arquivo igual a um já enviado não sai de novo.",
+        "escopo": "rhgestor:importar",
+        "metodo": "GET",
+        "rota": "/RHGestor/Preparados",
+        "lista": {
+            "baixar": "/RHGestor/Preparados/{id}/arquivo",
+            "vazio": "Nenhum arquivo preparado ainda.",
+            "botoes": [{"rotulo": "Preparar agora", "rota": "/RHGestor/Preparar",
+                        "ajuda": "Monta os arquivos com o que já chegou, sem esperar. Nada é enviado."}],
+            "acoes": [
+                {"rotulo": "Enviar (teste)", "rota": "/RHGestor/Preparados/{id}/Enviar?ambiente=teste", "se": "pode_enviar"},
+                {"rotulo": "Enviar (produção)", "rota": "/RHGestor/Preparados/{id}/Enviar?ambiente=producao",
+                 "se": "pode_enviar", "confirmar": "Enviar o preparado {id} ({layout}, {linhas} linhas) para a PRODUÇÃO da Sólides?"},
+                {"rotulo": "Descartar", "rota": "/RHGestor/Preparados/{id}/Descartar", "se": "pode_descartar",
+                 "confirmar": "Descartar o preparado {id}? Ele não poderá mais ser enviado."},
+            ],
+            "colunas": [("id", "Nº"), ("preparado_em", "Preparado em"), ("layout", "Layout"), ("origem", "Origem"),
+                        ("recebidos", "Protocolos"), ("linhas", "Linhas"), ("situacao_texto", "Situação"),
+                        ("mensagem", "Detalhe"), ("envio", "Envio")],
+        },
+        "campos": [],
+    },
+    {
         "id": "solides-colaboradores",
         "area": "Sólides (RH Gestor)",
         "titulo": "Gerar colaboradores a partir do Fortes",
